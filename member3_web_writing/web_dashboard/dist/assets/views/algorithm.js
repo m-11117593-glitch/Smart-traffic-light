@@ -32,7 +32,7 @@ window.M3 = window.M3 || {};
       root.innerHTML =
         "<div class=\"section-head\" style=\"margin-top:0\">" +
           "<h2>Fixed-time vs PPO + EVP</h2>" +
-          "<span class=\"hint\">same route, same demand, paired seeds - " + scen + "</span>" +
+          "<span class=\"hint\" data-role=\"hint\">same route, same demand, paired seeds - " + scen + "</span>" +
         "</div>" +
         "<div data-role=\"player\"></div>" +
         "<div class=\"kpis\" data-role=\"kpis\">" + KPI_LIST.map(kpiCard).join("") + "</div>" +
@@ -59,6 +59,8 @@ window.M3 = window.M3 || {};
       if (kp) kp.innerHTML = KPI_LIST.map(kpiCard).join("");
       var ch = host.querySelector("[data-role=chart]");
       if (ch) M.chart.ablation(ch, "avg_wait_s");
+      var hint = host.querySelector("[data-role=hint]");
+      if (hint) hint.textContent = "same route, same demand, paired seeds - " + M.F.scenarioLabel(M.F.state.scenario);
       M.reveal(host.querySelectorAll(".kpi"), { stagger: .04 });
     },
 
