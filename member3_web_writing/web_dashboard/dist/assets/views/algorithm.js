@@ -47,7 +47,8 @@ window.M3 = window.M3 || {};
               "<select data-role=\"arm-b\" aria-label=\"Right side arm\"></select>" +
             "</div>" +
           "</div>" +
-          "<div class=\"card-sub cmp-note\">pick any two arms - hover a vehicle for its speed and state</div>" +
+          "<div class=\"card-sub cmp-note\">pick any two arms - hover a vehicle for its speed and state. " +
+            "Cars pick a turn at each junction: right turns swing free, left turns wait for a gap in the oncoming flow.</div>" +
           "<div data-role=\"player\"></div>" +
         "</div>" +
 

@@ -135,7 +135,7 @@ def load_summary():
     return out
 
 
-def build_numbers(summary, force_mock):
+def build_numbers(summary, force_mock, sim_rows=None):
     metrics = []
     for scen in SCEN:
         for arm, alabel in ARM_LABEL:
@@ -149,6 +149,10 @@ def build_numbers(summary, force_mock):
                         val = float(row[key])
                     except ValueError:
                         val = None
+                if val is None and sim_rows and scen == "normal_peak":
+                    # the demo replay and the demo KPI card come from the
+                    # same run, so the picture and the number agree
+                    val = (sim_rows.get(arm) or {}).get(key)
                 if val is None:
                     val = mock_value(arm, key, scen)
                 if val is None:
@@ -242,38 +246,117 @@ ROAD_M = 62.0
 LANE_M = ROAD_M / 4.0
 BAR_M = ROAD_M / 2.0 + 6.0
 CAR_W = ROAD_M * 0.28
+BOX_M = 46.0        # a car this close to the junction has committed
+SLOW_V = 6.0        # rolling slower than this means a queue, not traffic
 CAR_LEN = 21.6
 MIN_GAP = 13.2
 CLEAR_M = 7.0
 STOP_M = BAR_M + CLEAR_M + CAR_LEN / 2.0
 HEADWAY_T = 0.9
-SPAWN_MEAN = 14.0      # seconds between vehicles on one corridor
+SPAWN_MEAN = 22.0      # seconds between vehicles on one corridor
 BRAKE = 3.4
 ACCEL_BLEND = 0.40
 BRAKE_BLEND = 0.62
 
 
-def corridors():
-    out = []
+TURN_R = 34.0
+TURN_STEPS = 12
+
+
+def _polyline(pts):
+    segs, cum, d = [], [0.0], 0.0
+    for i in range(1, len(pts)):
+        ax, ay = pts[i - 1]
+        bx, by = pts[i]
+        seg = math.hypot(bx - ax, by - ay)
+        segs.append((ax, ay, bx, by, d, seg))
+        d += seg
+        cum.append(d)
+    return dict(pts=[(float(a), float(b)) for a, b in pts], segs=segs, length=d, cum=cum)
+
+
+def _heading(leg):
+    (ax, ay), (bx, by) = leg["pts"][0], leg["pts"][-1]
+    d = math.hypot(bx - ax, by - ay) or 1.0
+    return ((bx - ax) / d, (by - ay) / d)
+
+
+def build_network():
+    """Every leg of road a car can drive, including the turning arcs.
+
+    A leg is one straight run between junctions, or one quarter circle that
+    swings a car from one lane into the cross street. Cars hop leg to leg,
+    so the follower logic that keeps spacing right does not care whether a
+    car is queuing for a light or half way round a corner. Arcs are built on
+    the street centre lines and the frame writer offsets every point to the
+    right of travel, which puts the turning car in its own lane for free.
+    """
+    legs, order = {}, []
+
+    def add(leg):
+        legs[leg["id"]] = leg
+        order.append(leg["id"])
+        return leg
+
     for name, axis, pts, juncs in CORR_BASE:
-        out.append(dict(id=name + "_f", axis=axis, pts=list(pts), juncs=list(juncs)))
-        out.append(dict(id=name + "_r", axis=axis, pts=list(reversed(pts)), juncs=list(reversed(juncs))))
-    for c in out:
-        segs = []
-        cum = [0.0]
-        d = 0.0
-        for i in range(1, len(c["pts"])):
-            ax, ay = c["pts"][i - 1]
-            bx, by = c["pts"][i]
-            seg = math.hypot(bx - ax, by - ay)
-            segs.append((ax, ay, bx, by, d, seg))
-            d += seg
-            cum.append(d)
-        c["segs"] = segs
-        c["length"] = d
-        c["cum"] = cum
-        c["jdist"] = [cum[1], cum[2]]
-    return out
+        for i in range(3):
+            for tag, a, b, jd in (
+                    ("f", pts[i], pts[i + 1], juncs[i] if i < 2 else None),
+                    ("r", pts[i + 1], pts[i], juncs[i - 1] if i > 0 else None)):
+                leg = _polyline([a, b])
+                leg.update(id="%s_%d%s" % (name, i, tag), axis=axis, junc=jd,
+                           entry=(tag == "f" and i == 0) or (tag == "r" and i == 2),
+                           portal=(tag == "f" and i == 2) or (tag == "r" and i == 0),
+                           move={}, next=None, next_s=0.0, oncoming=None, stop=None)
+                add(leg)
+
+    def starting_at(p, u):
+        for lid in order:
+            leg = legs[lid]
+            if math.hypot(leg["pts"][0][0] - p[0], leg["pts"][0][1] - p[1]) < 1e-6:
+                hu = _heading(leg)
+                if abs(hu[0] - u[0]) < 1e-6 and abs(hu[1] - u[1]) < 1e-6:
+                    return leg
+        return None
+
+    for jid, J in JUNC_XY.items():
+        for lid in list(order):
+            leg = legs[lid]
+            if leg["junc"] != jid:
+                continue
+            u = _heading(leg)
+            leg["stop"] = leg["length"] - STOP_M
+            for turn, sign in (("R", 1.0), ("L", -1.0)):
+                # keep the direction of travel on the screen sense of the
+                # map: a right turn swings towards +x when heading +y
+                v = (-u[1] * sign, u[0] * sign)
+                cx = J[0] + TURN_R * (v[0] - u[0])
+                cy = J[1] + TURN_R * (v[1] - u[1])
+                a0 = math.atan2(J[1] - TURN_R * u[1] - cy, J[0] - TURN_R * u[0] - cx)
+                arc = _polyline([(cx + TURN_R * math.cos(a0 + sign * (math.pi / 2.0) * k / TURN_STEPS),
+                                  cy + TURN_R * math.sin(a0 + sign * (math.pi / 2.0) * k / TURN_STEPS))
+                                 for k in range(TURN_STEPS + 1)])
+                arc.update(id="%s_%s_%s" % (jid, lid, turn), axis="TURN", junc=None,
+                           entry=False, portal=False, move={}, next=None, next_s=0.0,
+                           oncoming=None, stop=None, from_axis=leg["axis"], at=jid,
+                           src=lid)
+                out = starting_at(J, v)
+                if out is not None:
+                    arc["next"] = out["id"]
+                    arc["next_s"] = TURN_R
+                leg["move"][turn] = arc["id"]
+                add(arc)
+            straight = starting_at(J, u)
+            if straight is not None:
+                leg["move"]["S"] = straight["id"]
+            # the car that would meet a left turn head on: same street, other way
+            for lid2 in order:
+                o = legs[lid2]
+                if o["junc"] == jid and o["axis"] == leg["axis"]:
+                    hu = _heading(o)
+                    if abs(hu[0] + u[0]) < 1e-6 and abs(hu[1] + u[1]) < 1e-6:
+                        leg["oncoming"] = o["id"]
+    return legs, order
 
 
 def pos_at(c, s):
@@ -295,10 +378,12 @@ class Sim:
         self.rnd = random.Random(seed)
         self.adaptive = arm != "A0_fixed"
         self.evp = arm == "A6_ppo_evp"
-        self.corr = corridors()
+        self.legs, self.order = build_network()
+        self.corr = [self.legs[i] for i in self.order]
+        self.entries = [c for c in self.corr if c["entry"]]
         self.veh = []
         self.next_id = 0
-        self.next_spawn = {c["id"]: self.rnd.uniform(0.0, 9.0) for c in self.corr}
+        self.next_spawn = {c["id"]: self.rnd.uniform(0.0, 9.0) for c in self.entries}
         self.lights = {j: dict(phase=0, t_in=0.0) for j in JUNC_XY}
         self.evp_active = {}
         self.evp_pending = {}
@@ -306,6 +391,21 @@ class Sim:
         self.arrivals = 0
         self.amb_times = [420, 980, 1560, 2140, 2680]
         self.amb_i = 0
+
+    @staticmethod
+    def place(c, s):
+        """Where a car sits, in its own lane, right of the direction of travel."""
+        x, y, ang = pos_at(c, s)
+        rad = math.radians(ang)
+        return x - math.sin(rad) * LANE_M, y + math.cos(rad) * LANE_M, ang
+
+    @staticmethod
+    def pick_move(rnd, vt):
+        """Most cars go straight on; the rest filter into a turn."""
+        if vt == 2:
+            return "S"
+        r = rnd.random()
+        return "S" if r < 0.58 else ("R" if r < 0.79 else "L")
 
     def green_axis(self, j):
         ph = self.lights[j]["phase"]
@@ -319,24 +419,53 @@ class Sim:
         n = 0
         for v in self.veh:
             c = v["c"]
-            if c["axis"] != axis:
+            if c["junc"] != j or c["axis"] != axis or c["stop"] is None:
                 continue
-            for jd, jj in zip(c["jdist"], c["juncs"]):
-                if jj == j and -1.0 < jd - STOP_M - v["s"] < 90.0:
-                    n += 1
-                    break
+            if -1.0 < c["stop"] - v["s"] < 90.0:
+                n += 1
         return n
 
     def box_clear(self, j, axis):
-        """True when no vehicle of the conflicting axis is still in the box."""
-        jx, jy = JUNC_XY[j]
+        """True when nobody of the conflicting movement still owns the box.
+
+        A car owns the box from the moment it crosses its own stop line until
+        it clears the far side, so a car still sitting at the line does not
+        count: it is waiting, not coming.
+        """
         for v in self.veh:
-            x, y, ang = pos_at(v["c"], v["s"])
-            if abs(x - jx) < ROAD_M / 2.0 + 4 and abs(y - jy) < ROAD_M / 2.0 + 4:
-                other = "NS" if abs(abs(ang) - 90) < 1 else "EW"
-                if other != axis:
-                    return False
+            c = v["c"]
+            if c["axis"] == "TURN":
+                if c.get("at") != j:
+                    continue
+                other = c.get("from_axis")
+            elif c["junc"] == j and v["s"] > c["stop"] + 0.5:
+                other = c["axis"]
+            else:
+                continue
+            if other != axis:
+                return False
         return True
+
+    def turn_ok(self, c, v, pos_on, phan):
+        """Only turn when the lane we join is clear and nothing is coming."""
+        eid, es = self.exit_of(c, v["mv"])
+        if not eid:
+            return False
+        # somebody right there is always a reason to stay put
+        if self.no_room(pos_on, phan, eid, es, v["id"]):
+            return False
+        # and so is a queue forming where we would land
+        if self.no_room(pos_on, phan, eid, es, v["id"], 40.0, sp_max=SLOW_V):
+            return False
+        return not (v["mv"] == "L" and self.oncoming_near(c))
+
+    def oncoming_near(self, c):
+        """A car coming the other way is close enough to own the box."""
+        oid = c.get("oncoming")
+        if not oid:
+            return False
+        o = self.legs[oid]
+        return any(v["c"] is o and o["length"] - v["s"] < 150.0 for v in self.veh)
 
     def step_lights(self, t, events=None):
         for jj in [k for k, until in self.evp_active.items() if until <= t]:
@@ -347,9 +476,18 @@ class Sim:
         for j, L in self.lights.items():
             want = self.evp_pending.get(j)
             if want and (t - self.evp_pending_t[j] >= 4 or self.box_clear(j, want)):
-                L["phase"] = 0 if want == "NS" else 2
-                L["t_in"] = 0.0
-                del self.evp_pending[j]
+                cur = "NS" if L["phase"] == 0 else ("EW" if L["phase"] == 2 else None)
+                if cur == want:
+                    del self.evp_pending[j]
+                elif cur is not None:
+                    # never slam from green to green: go through the yellow
+                    # first, so whatever is crossing has time to clear
+                    L["phase"] = 1 if cur == "NS" else 3
+                    L["t_in"] = 0.0
+                else:
+                    L["phase"] = 0 if want == "NS" else 2
+                    L["t_in"] = 0.0
+                    del self.evp_pending[j]
                 if events is not None:
                     events.append("t=%d %s EVP green" % (t, j))
             held = self.evp_active.get(j) and t < self.evp_active[j]
@@ -359,14 +497,14 @@ class Sim:
                 continue
             L["t_in"] += 1.0
             if not self.adaptive:
-                dur = [20, 3, 20, 3][L["phase"]]
+                dur = [20, 5, 20, 5][L["phase"]]
                 if L["t_in"] >= dur:
                     L["phase"] = (L["phase"] + 1) % 4
                     L["t_in"] = 0.0
                 continue
             ph = L["phase"]
             if ph in (1, 3):
-                if L["t_in"] >= 3.0:
+                if L["t_in"] >= 5.0:
                     L["phase"] = (ph + 1) % 4
                     L["t_in"] = 0.0
             else:
@@ -377,20 +515,20 @@ class Sim:
                     L["t_in"] = 0.0
 
     def spawn(self, t, events):
-        for c in self.corr:
+        for c in self.entries:
             if t < self.next_spawn[c["id"]]:
                 continue
             self.next_spawn[c["id"]] = t + self.rnd.expovariate(1.0 / SPAWN_MEAN)
             if any(v["c"] is c and v["s"] < CAR_LEN + MIN_GAP for v in self.veh):
                 continue
-            if len([v for v in self.veh if v["c"] is c]) >= 20:
+            if len([v for v in self.veh if v["c"] is c]) >= 12:
                 continue
             r = self.rnd.random()
             vt = 1 if r < 0.035 else 0
             self.add(c, vt, t)
         if self.amb_i < len(self.amb_times) and t >= self.amb_times[self.amb_i]:
             # never drop an ambulance on top of a queue tail
-            free = [c for c in self.corr
+            free = [c for c in self.entries
                     if not any(v["c"] is c and v["s"] < CAR_LEN + MIN_GAP for v in self.veh)]
             if free:
                 self.amb_i += 1
@@ -399,7 +537,8 @@ class Sim:
 
     def add(self, c, vt, t):
         self.veh.append(dict(id=self.next_id, t=vt, c=c, s=0.0, v=VMAX * 0.8,
-                             wait=0.0, evp_done=set(), t0=None,
+                             wait=0.0, evp_done=set(), t0=None, done=False, lw=0,
+                             mv=self.pick_move(self.rnd, vt),
                              lag=self.rnd.choice([1.0, 1.0, 2.0])))
         self.next_id += 1
 
@@ -411,43 +550,146 @@ class Sim:
             return 0.0
         return math.sqrt(2.0 * BRAKE * free)
 
-    def step_veh(self, t, events):
-        for c in self.corr:
-            vs = [v for v in self.veh if v["c"] is c]
-            vs.sort(key=lambda v: -v["s"])
-            ahead = None
-            for v in vs:
-                if v["s"] >= c["length"] - 1.0:
-                    v["s"] = c["length"]
-                    if t > 300:
-                        self.arrivals += 1
-                    ahead = v
-                    continue
+    def exit_of(self, c, mv):
+        """Leg a car joins, and how far into it the wheels touch down."""
+        if mv == "S":
+            nid = c.get("move", {}).get("S")
+            return (nid, 0.0) if nid else (None, 0.0)
+        aid = c.get("move", {}).get(mv)
+        if not aid:
+            return (None, 0.0)
+        return (self.legs[aid].get("next"), TURN_R)
 
+    @staticmethod
+    def no_room(pos_on, phan, lid, entry, me, pad=0.0, sp_max=None):
+        """Is the mouth of that leg already taken, now or shortly?
+
+        Cars already on the leg count, and so does a car still swinging
+        through a turn arc that will drop into the same spot: it is booked
+        here before it arrives, so nobody else claims the gap first.
+        """
+        near, far = entry - (CAR_LEN + MIN_GAP), entry + (CAR_LEN + MIN_GAP) + pad
+        for s, sp in pos_on.get(lid, ()):
+            if near <= s <= far and (sp_max is None or sp < sp_max):
+                return True
+        for s, vid, sp in phan.get(lid, ()):
+            if vid != me and near <= s <= far and (sp_max is None or sp < sp_max):
+                return True
+        return False
+
+    def advance(self, v, s_new):
+        """Move a car along its leg and hand it on when the leg runs out."""
+        for _ in range(4):
+            c = v["c"]
+            turning = bool(c["junc"]) and v["mv"] in ("R", "L")
+            lim = c["length"] - TURN_R if turning else c["length"]
+            # strictly less: a car that lands exactly on the end of a leg is
+            # over the line already, so it hands on instead of parking there
+            if s_new < lim:
+                v["s"] = s_new
+                return
+            rem = s_new - lim
+            v["s"] = lim
+            if turning:
+                nid = c["move"].get(v["mv"])
+            elif c["junc"]:
+                nid = c["move"].get("S")
+            else:
+                nid = c.get("next")
+            if not nid:
+                v["done"] = True
+                return
+            # the mouth of the next leg was booked before we set off (see
+            # no_room), so the join is always clear and never has to wait
+            entry = c["next_s"]
+            nxt = self.legs[nid]
+            v["c"] = nxt
+            v["s"] = rem + entry
+            s_new = v["s"]
+            if nxt["junc"]:
+                v["mv"] = self.pick_move(self.rnd, v["t"])
+                v["lw"] = 0
+
+    def step_veh(self, t, events):
+        pos_on = {}
+        phan = {}
+        lead_turn = {}
+        for v in self.veh:
+            pos_on.setdefault(v["c"]["id"], []).append((v["s"], v["v"]))
+            c0 = v["c"]
+            if c0["junc"] and v["s"] > c0["stop"]:
+                # over the line and committed: whatever lane it is heading
+                # for is booked now, even though it is still in the box
+                eid, es = self.exit_of(c0, v["mv"])
+                if eid:
+                    phan.setdefault(eid, []).append((es, v["id"], v["v"]))
+            if v["c"]["axis"] == "TURN" and v["c"]["next"]:
+                # booked to drop into that lane when the arc runs out
+                phan.setdefault(v["c"]["next"], []).append((TURN_R, v["id"], v["v"]))
+                # and still in the way of whoever was behind us: the arc
+                # leaves the lane, but the car we cut in front of has not
+                # vanished, so it keeps its distance from our entry point
+                lead_turn[v["c"]["src"]] = self.legs[v["c"]["src"]]["length"] - TURN_R
+        for c in self.corr:
+            # position as it was when the tick started: a car that hands on
+            # mid-tick teleports to the far end of its new leg, and reading
+            # that live would make the car behind it brake for a ghost
+            vs = [(v["s"], v) for v in self.veh if v["c"] is c]
+            vs.sort(key=lambda p: -p[0])
+            ahead = None
+            for s0, v in vs:
                 target = VMAX
                 blocked = False
                 stop_s = None
-                if ahead is not None and ahead["c"] is c:
-                    gap = ahead["s"] - v["s"]
+                if ahead is None and c["id"] in lead_turn:
+                    ahead = lead_turn[c["id"]]
+                if ahead is not None:
+                    gap = ahead - v["s"]
                     target = min(target, self.safe_speed(gap))
                     # headway law: the faster you go, the further back you sit
                     target = min(target, max(0.0, gap - CAR_LEN - MIN_GAP) / HEADWAY_T)
 
-                # first junction still ahead of the car
-                for jd, jj in zip(c["jdist"], c["juncs"]):
-                    if v["s"] <= jd - STOP_M:
-                        stop_s = jd - STOP_M
-                        if self.green_axis(jj) != c["axis"]:
+                if c["junc"] is not None:
+                    stop_s = c["stop"]
+                    if v["s"] <= stop_s + 0.5:
+                        jj = c["junc"]
+                        lit = self.green_axis(jj) == c["axis"]
+                        # only the car at the line has to decide: the queue
+                        # behind it keeps rolling up, so a box that is busy
+                        # now is not a reason to brake a hundred metres back
+                        near = v["s"] > stop_s - 15.0
+                        if lit and near and v["mv"] != "S":
+                            if self.turn_ok(c, v, pos_on, phan):
+                                # book the gap right away, so the next car
+                                # judged this same tick cannot take it too
+                                _eid, _ = self.exit_of(c, v["mv"])
+                                if _eid:
+                                    phan.setdefault(_eid, []).append(
+                                        (TURN_R, v["id"], 0.0))
+                            else:
+                                # one lane per approach, so a car that waits
+                                # to turn blocks everyone behind it: if the
+                                # gap is not there it carries straight on
+                                v["mv"] = "S"
+                        # never drive into a box somebody else is still
+                        # clearing: that is what turns a yellow into a
+                        # collision when the phases swap
+                        if lit and near and not self.box_clear(jj, c["axis"]):
+                            lit = False
+                        if lit and near:
+                            eid, es = self.exit_of(c, v["mv"])
+                            # the far side has to be clear for the whole box,
+                            # or we would stall in the middle of the junction.
+                            # Only a car that has STOPPED out there counts:
+                            # one that is rolling will be long gone
+                            if eid and self.no_room(pos_on, phan, eid, es, v["id"],
+                                                    BOX_M + 20.0, sp_max=SLOW_V):
+                                lit = False
+                        if not lit:
                             blocked = True
                             # the NOSE stops at the bar, so the free run-up is
                             # measured bumper-to-line, not centre-to-line
                             target = min(target, self.safe_speed(stop_s - v["s"] + CAR_LEN))
-                        elif ahead is not None and ahead["c"] is c and ahead["v"] < 1.0 and \
-                                ahead["s"] < jd + ROAD_M / 2.0 + CAR_LEN + MIN_GAP:
-                            # never enter the box without room on the far side
-                            blocked = True
-                            target = min(target, self.safe_speed(stop_s - v["s"] + CAR_LEN))
-                        break
 
                 # a queue pulls away as a wave: every driver takes a beat
                 if v["v"] < 0.05 and target > 0.3:
@@ -466,51 +708,54 @@ class Sim:
 
                 wanted = v["s"] + v["v"]
                 s_new = wanted
-                if ahead is not None and ahead["c"] is c:
-                    s_new = min(s_new, ahead["s"] - (CAR_LEN + MIN_GAP))
+                if ahead is not None:
+                    s_new = min(s_new, ahead - (CAR_LEN + MIN_GAP))
                 if blocked and stop_s is not None:
                     s_new = min(s_new, stop_s)
-                s_new = max(v["s"], min(s_new, c["length"]))
+                s_new = max(v["s"], s_new)
                 if s_new < wanted - 0.05:
                     # blocked by the car ahead or the stop bar: the car is
                     # physically held, so its speed must fall with it
                     v["v"] = max(0.0, s_new - v["s"])
-                v["s"] = s_new
+                self.advance(v, s_new)
 
                 if v["v"] < 0.6:
                     v["wait"] += 1.0
                 if v["t"] == 2 and self.evp:
                     self.handle_evp(v, c, t, events)
-                ahead = v
+                ahead = s0
 
     def handle_evp(self, v, c, t, events):
-        for jd, jj in zip(c["jdist"], c["juncs"]):
-            dist = jd - v["s"]
-            if -20.0 < dist < 200.0 and jj not in v["evp_done"]:
-                v["evp_done"].add(jj)
-                eta = max(0.0, dist) / max(4.0, v["v"])
-                self.evp_active[jj] = t + eta + 20.0
-                if self.green_axis(jj) == c["axis"]:
-                    self.lights[jj]["t_in"] = 0.0
-                else:
-                    # clearance first: yellow out the conflicting phase, then
-                    # flip once the box is empty (or after 4 s at most)
-                    self.lights[jj]["phase"] = 1
-                    self.evp_pending[jj] = c["axis"]
-                    self.evp_pending_t[jj] = t
-                events.append("t=%d %s EVP grant amb_%d ETA %ds" % (t, jj, v["id"], int(max(0, dist) / VMAX)))
+        if c["junc"] is None or c["axis"] == "TURN":
+            return
+        dist = c["length"] - v["s"]
+        jj = c["junc"]
+        if not (-20.0 < dist < 200.0) or jj in v["evp_done"]:
+            return
+        v["evp_done"].add(jj)
+        eta = max(0.0, dist) / max(4.0, v["v"])
+        self.evp_active[jj] = t + eta + 20.0
+        if self.green_axis(jj) == c["axis"]:
+            self.lights[jj]["t_in"] = 0.0
+        else:
+            # clearance first: yellow out the conflicting phase, then
+            # flip once the box is empty (or after 4 s at most)
+            self.lights[jj]["phase"] = 1
+            self.evp_pending[jj] = c["axis"]
+            self.evp_pending_t[jj] = t
+        events.append("t=%d %s EVP grant amb_%d ETA %ds" % (t, jj, v["id"], int(max(0, dist) / VMAX)))
 
     def frame(self, t, events):
-        self.veh = [v for v in self.veh if v["s"] < v["c"]["length"]]
+        for v in self.veh:
+            if v["done"] and t > 300:
+                self.arrivals += 1
+        self.veh = [v for v in self.veh if not v["done"]]
         veh = []
         for v in self.veh:
-            x, y, ang = pos_at(v["c"], v["s"])
-            # keep the two directions in their own lane: offset perpendicular
-            # to the right of travel (reverse corridors sit on the other side)
-            off = LANE_M  # right-hand traffic: the perpendicular flips with heading
-            rad = math.radians(ang)
-            x += -math.sin(rad) * off
-            y += math.cos(rad) * off
+            # keep the two directions in their own lane: the frame writer
+            # offsets every point to the right of travel, so a car mid-turn
+            # rides the outside (left) or inside (right) of its own arc
+            x, y, ang = self.place(v["c"], v["s"])
             veh.append([v["id"], v["t"], round(x, 1), round(y, 1), round(ang, 1), round(v["v"], 1)])
         tls = {}
         for j, L in self.lights.items():
@@ -589,6 +834,36 @@ def render_mock(arm, seed, horizon=3600):
     return add_countdown(frames, sorted(JUNC_XY))
 
 
+def sim_kpis(arm, seed=7, horizon=3600):
+    """Card numbers read off the very run the replay shows."""
+    sim = Sim(arm, seed)
+    acc = {}
+    n = 0
+    amb = []
+    for t in range(horizon):
+        events = []
+        sim.step_lights(t, events)
+        sim.spawn(t, events)
+        sim.step_veh(t, events)
+        for v in sim.veh:
+            if v["t"] == 2 and v["done"]:
+                amb.append(v["wait"])
+        fr = sim.frame(t, events)
+        if t >= horizon - 300:
+            k = fr["kpi"]
+            for key in ("avg_wait_s", "person_wait_s", "p95_wait_s",
+                        "worst_approach_wait_s", "co2_g_per_veh_km"):
+                if k.get(key) is not None:
+                    acc[key] = acc.get(key, 0.0) + k[key]
+            n += 1
+    out = {k: v / max(1, n) for k, v in acc.items()}
+    out["worst_approach_avg_wait_s"] = out.pop("worst_approach_wait_s", 0.0)
+    out["throughput_veh_h"] = sim.arrivals / ((horizon - 300.0) / 3600.0)
+    out["amb_timeloss_mean_s"] = (sum(amb) / len(amb)) if amb else None
+    out["n_unfinished"] = float(len(sim.veh))
+    return out
+
+
 def quantize(frames):
     for fr in frames:
         fr["veh"] = [[int(v[0]), int(v[1]), round(float(v[2]), 1), round(float(v[3]), 1),
@@ -665,7 +940,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
 
     summary = {} if a.mock else load_summary()
-    data = build_numbers(summary, a.mock)
+    sim_rows = {arm: sim_kpis(arm) for arm in ("A0_fixed", "A6_ppo_evp")}
+    data = build_numbers(summary, a.mock, sim_rows)
     geo = build_geometry(a.mock)
     write("numbers.js", "window.M3=window.M3||{};window.M3.DATA=%s;\n" % js(data))
     write("geometry.js", "window.M3=window.M3||{};window.M3.GEO=%s;\n" % js(geo))
