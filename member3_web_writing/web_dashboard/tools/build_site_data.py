@@ -834,7 +834,7 @@ def render_mock(arm, seed, horizon=3600):
     return add_countdown(frames, sorted(JUNC_XY))
 
 
-def sim_kpis(arm, seed=7, horizon=3600):
+def sim_kpis(arm, seed=100004, horizon=3600):
     """Card numbers read off the very run the replay shows."""
     sim = Sim(arm, seed)
     acc = {}
@@ -906,7 +906,7 @@ def emit_replays(force_mock, chunk_frames):
         else:
             seed = 100004
             scen = "normal_peak"
-            frames = quantize(render_mock(arm, 7))
+            frames = quantize(render_mock(arm, 100004))
             mseed = [100000, 100001, 100002, 100003, 100004, 100005, 100006, 100007, 100008, 100009]
             status = "demo"
         n = len(frames)
