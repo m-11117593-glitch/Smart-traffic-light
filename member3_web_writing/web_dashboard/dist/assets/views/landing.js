@@ -87,7 +87,7 @@ window.M3 = window.M3 || {};
           "<div class=\"hero-inner\">" +
             "<div class=\"kicker\">WFEO 2027 - Challenge 3</div>" +
             "<h1>A retrofit signal controller that a city can <em>actually afford</em>.</h1>" +
-            "<p>GreenWave Edge sits on the traffic lights a city already owns. It adds adaptive timing, verified-safe ambulance priority, and a graceful fallback when sensors fail - without new roads, new poles, or a working internet connection.</p>" +
+            "<p>Smart traffic light sits on the traffic lights a city already owns. It adds adaptive timing, verified-safe ambulance priority, and a graceful fallback when sensors fail - without new roads, new poles, or a working internet connection.</p>" +
             "<div class=\"hero-cta\">" +
               "<a class=\"btn btn-primary\" href=\"#algorithm\">Open the comparison</a>" +
               "<a class=\"btn\" href=\"#method\" data-role=\"to-method\">How it works</a>" +

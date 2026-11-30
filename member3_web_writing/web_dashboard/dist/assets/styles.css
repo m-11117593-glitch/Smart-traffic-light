@@ -1,4 +1,4 @@
-/* GreenWave Edge - light SaaS design system with a matching dark mode.
+/* Smart traffic light - light SaaS design system with a matching dark mode.
    Every colour lives in a token so the canvas renderer and the DOM cannot drift. */
 
 :root {
@@ -146,7 +146,7 @@ button, input, select { font-family: inherit; }
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; color: var(--ink); }
 .brand-mark { width: 30px; height: 30px; color: var(--brand); flex: none; }
-.brand-text { display: flex; align-items: baseline; gap: 5px; font-size: 15.5px; letter-spacing: -.02em; }
+.brand-text { display: flex; align-items: baseline; gap: 5px; font-size: 15.5px; letter-spacing: -.02em; white-space: nowrap; }
 .brand-text b { font-weight: 700; color: var(--ink); }
 .brand-text i { font-style: normal; font-weight: 600; color: var(--brand); }
 

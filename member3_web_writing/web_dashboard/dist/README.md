@@ -1,4 +1,4 @@
-# GreenWave Edge dashboard (dist)
+# Smart traffic light dashboard (dist)
 
 Static, zero-build site. Open `index.html` directly, or serve the folder:
 
