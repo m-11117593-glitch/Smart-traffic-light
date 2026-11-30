@@ -421,7 +421,11 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
 .pane-name .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
 .pane-name .lbl { color: var(--muted); font-weight: 400; }
 .pane-tag { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pane canvas { display: block; width: 100%; aspect-ratio: 2.15 / 1; }
+.pane canvas {
+  display: block; width: 100%;
+  aspect-ratio: 1.38 / 1;
+  min-height: 420px;
+}
 
 .transport {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
@@ -528,6 +532,11 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
 @media (max-width: 1180px) {
   .clock { display: none; }
 }
+/* Side-by-side only while each viewport stays big enough to read. */
+@media (max-width: 1099px) {
+  .split { grid-template-columns: 1fr; }
+  .pane canvas { aspect-ratio: 1.55 / 1; min-height: 340px; }
+}
 @media (max-width: 980px) {
   .app { grid-template-columns: 72px minmax(0, 1fr); }
   .sidebar { padding: 18px 10px; align-items: center; }
@@ -547,6 +556,7 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
   .foot { padding: 16px 18px 24px; }
 }
 @media (max-width: 620px) {
+  .pane canvas { aspect-ratio: 1.5 / 1; min-height: 250px; }
   .stats { grid-template-columns: 1fr; }
   .stat-value { font-size: 30px; }
   .hero { min-height: 340px; }

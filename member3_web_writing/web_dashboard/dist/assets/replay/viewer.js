@@ -279,9 +279,21 @@ window.M3 = window.M3 || {};
   SplitReplay.prototype.draw = function () {
     var self = this;
     this.arms.forEach(function (a) {
-      if (!self.renderers[a]) return;
-      var fr = self.loaders[a].frameAt(self.t);
-      self.renderers[a].draw(fr, { tag: "SIMULATION" });
+      var R = self.renderers[a];
+      if (!R) return;
+      var L = self.loaders[a];
+      var idx = Math.floor(self.t);
+      var alpha = Math.max(0, Math.min(1, self.t - idx));
+      var fr = L.frameAt(idx);
+      /* Sub-second interpolation: the replay is recorded at 1 Hz but the
+         canvas runs at 60 fps, so tween each car along its recorded path.
+         Standing cars are never tweened (see Renderer.vehicles). */
+      R.draw(fr, {
+        tag: "SIMULATION",
+        alpha: alpha,
+        next: alpha > 0.002 ? L.frameAt(idx + 1) : null,
+        prev: idx > 0 ? L.frameAt(idx - 1) : null
+      });
     });
   };
 

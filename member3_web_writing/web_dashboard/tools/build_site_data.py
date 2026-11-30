@@ -231,6 +231,26 @@ CORR_BASE = [
 
 PERSONS = {0: 1.5, 1: 30.0, 2: 3.0}
 VMAX = 13.89
+# --- schematic traffic model knobs (demo replay only) -------------------
+# Map units, shared with assets/replay/renderer.js: ROAD_M is the painted
+# roadbed, LANE_M is the centre of one direction's lane (a quarter of the
+# road, dead half way between the divider and the curb) and BAR_M is where
+# the renderer paints the white stop bar. Cars hold with their FRONT BUMPER
+# CLEAR_M short of that bar, so nothing ever touches the line or stops
+# inside the junction box.
+ROAD_M = 62.0
+LANE_M = ROAD_M / 4.0
+BAR_M = ROAD_M / 2.0 + 6.0
+CAR_W = ROAD_M * 0.28
+CAR_LEN = 21.6
+MIN_GAP = 13.2
+CLEAR_M = 7.0
+STOP_M = BAR_M + CLEAR_M + CAR_LEN / 2.0
+HEADWAY_T = 0.9
+SPAWN_MEAN = 14.0      # seconds between vehicles on one corridor
+BRAKE = 3.4
+ACCEL_BLEND = 0.40
+BRAKE_BLEND = 0.62
 
 
 def corridors():
@@ -281,6 +301,8 @@ class Sim:
         self.next_spawn = {c["id"]: self.rnd.uniform(0.0, 9.0) for c in self.corr}
         self.lights = {j: dict(phase=0, t_in=0.0) for j in JUNC_XY}
         self.evp_active = {}
+        self.evp_pending = {}
+        self.evp_pending_t = {}
         self.arrivals = 0
         self.amb_times = [420, 980, 1560, 2140, 2680]
         self.amb_i = 0
@@ -300,13 +322,41 @@ class Sim:
             if c["axis"] != axis:
                 continue
             for jd, jj in zip(c["jdist"], c["juncs"]):
-                if jj == j and -1.0 < jd - 12.0 - v["s"] < 60.0:
+                if jj == j and -1.0 < jd - STOP_M - v["s"] < 90.0:
                     n += 1
                     break
         return n
 
-    def step_lights(self, t):
+    def box_clear(self, j, axis):
+        """True when no vehicle of the conflicting axis is still in the box."""
+        jx, jy = JUNC_XY[j]
+        for v in self.veh:
+            x, y, ang = pos_at(v["c"], v["s"])
+            if abs(x - jx) < ROAD_M / 2.0 + 4 and abs(y - jy) < ROAD_M / 2.0 + 4:
+                other = "NS" if abs(abs(ang) - 90) < 1 else "EW"
+                if other != axis:
+                    return False
+        return True
+
+    def step_lights(self, t, events=None):
+        for jj in [k for k, until in self.evp_active.items() if until <= t]:
+            del self.evp_active[jj]
+            self.evp_pending.pop(jj, None)
+            if events is not None:
+                events.append("t=%d %s EVP released" % (t, jj))
         for j, L in self.lights.items():
+            want = self.evp_pending.get(j)
+            if want and (t - self.evp_pending_t[j] >= 4 or self.box_clear(j, want)):
+                L["phase"] = 0 if want == "NS" else 2
+                L["t_in"] = 0.0
+                del self.evp_pending[j]
+                if events is not None:
+                    events.append("t=%d %s EVP green" % (t, j))
+            held = self.evp_active.get(j) and t < self.evp_active[j]
+            if held:
+                # preemption: hold the ambulance axis green, timer frozen
+                L["t_in"] = 0.0
+                continue
             L["t_in"] += 1.0
             if not self.adaptive:
                 dur = [20, 3, 20, 3][L["phase"]]
@@ -330,21 +380,36 @@ class Sim:
         for c in self.corr:
             if t < self.next_spawn[c["id"]]:
                 continue
-            self.next_spawn[c["id"]] = t + self.rnd.expovariate(1.0 / 9.5)
-            if len([v for v in self.veh if v["c"] is c]) >= 34:
+            self.next_spawn[c["id"]] = t + self.rnd.expovariate(1.0 / SPAWN_MEAN)
+            if any(v["c"] is c and v["s"] < CAR_LEN + MIN_GAP for v in self.veh):
+                continue
+            if len([v for v in self.veh if v["c"] is c]) >= 20:
                 continue
             r = self.rnd.random()
             vt = 1 if r < 0.035 else 0
             self.add(c, vt, t)
         if self.amb_i < len(self.amb_times) and t >= self.amb_times[self.amb_i]:
-            self.amb_i += 1
-            self.add(self.corr[self.rnd.randrange(len(self.corr))], 2, t)
-            events.append("t=%d dispatch ambulance #%d" % (t, self.next_id - 1))
+            # never drop an ambulance on top of a queue tail
+            free = [c for c in self.corr
+                    if not any(v["c"] is c and v["s"] < CAR_LEN + MIN_GAP for v in self.veh)]
+            if free:
+                self.amb_i += 1
+                self.add(free[self.rnd.randrange(len(free))], 2, t)
+                events.append("t=%d dispatch ambulance #%d" % (t, self.next_id - 1))
 
     def add(self, c, vt, t):
         self.veh.append(dict(id=self.next_id, t=vt, c=c, s=0.0, v=VMAX * 0.8,
-                             wait=0.0, evp_done=set()))
+                             wait=0.0, evp_done=set(), t0=None,
+                             lag=self.rnd.choice([1.0, 1.0, 2.0])))
         self.next_id += 1
+
+    @staticmethod
+    def safe_speed(gap):
+        """Speed that still lets the car stop in the open road ahead."""
+        free = gap - CAR_LEN
+        if free <= 0.0:
+            return 0.0
+        return math.sqrt(2.0 * BRAKE * free)
 
     def step_veh(self, t, events):
         for c in self.corr:
@@ -358,40 +423,60 @@ class Sim:
                         self.arrivals += 1
                     ahead = v
                     continue
+
                 target = VMAX
-                stop_j = None
-                stop_s = None
-                for jd, jj in zip(c["jdist"], c["juncs"]):
-                    if v["s"] <= jd - 12.0:
-                        stop_j = jj
-                        stop_s = jd - 12.0
-                        break
-                held = False
                 blocked = False
-                dist = 0.0
-                if stop_j is not None:
-                    dist = stop_s - v["s"]
-                    blocked = self.green_axis(stop_j) != c["axis"]
-                    if blocked:
-                        if dist <= 1.2 and v["v"] < 3.0:
-                            held = True
-                            target = 0.0
-                        else:
-                            allow = math.sqrt(max(0.0, 2.0 * 3.2 * max(0.0, dist - 0.8)))
-                            target = min(target, allow)
+                stop_s = None
                 if ahead is not None and ahead["c"] is c:
-                    gap = ahead["s"] - v["s"] - 8.0
-                    target = min(target, max(0.0, gap * 0.8))
-                v["v"] += (target - v["v"]) * 0.45
-                if v["v"] < 0.0:
-                    v["v"] = 0.0
-                if blocked and not held and v["v"] >= max(0.0, dist - 0.5):
-                    held = True
-                if held:
-                    v["v"] = 0.0
-                    v["s"] = stop_s
+                    gap = ahead["s"] - v["s"]
+                    target = min(target, self.safe_speed(gap))
+                    # headway law: the faster you go, the further back you sit
+                    target = min(target, max(0.0, gap - CAR_LEN - MIN_GAP) / HEADWAY_T)
+
+                # first junction still ahead of the car
+                for jd, jj in zip(c["jdist"], c["juncs"]):
+                    if v["s"] <= jd - STOP_M:
+                        stop_s = jd - STOP_M
+                        if self.green_axis(jj) != c["axis"]:
+                            blocked = True
+                            # the NOSE stops at the bar, so the free run-up is
+                            # measured bumper-to-line, not centre-to-line
+                            target = min(target, self.safe_speed(stop_s - v["s"] + CAR_LEN))
+                        elif ahead is not None and ahead["c"] is c and ahead["v"] < 1.0 and \
+                                ahead["s"] < jd + ROAD_M / 2.0 + CAR_LEN + MIN_GAP:
+                            # never enter the box without room on the far side
+                            blocked = True
+                            target = min(target, self.safe_speed(stop_s - v["s"] + CAR_LEN))
+                        break
+
+                # a queue pulls away as a wave: every driver takes a beat
+                if v["v"] < 0.05 and target > 0.3:
+                    if v["t0"] is None:
+                        v["t0"] = t
+                    if t - v["t0"] < v["lag"]:
+                        target = 0.0
                 else:
-                    v["s"] += v["v"]
+                    v["t0"] = None
+
+                prev = v["v"]
+                blend = BRAKE_BLEND if target < prev else ACCEL_BLEND
+                v["v"] = prev + (target - prev) * blend
+                if v["v"] < 0.05:
+                    v["v"] = 0.0
+
+                wanted = v["s"] + v["v"]
+                s_new = wanted
+                if ahead is not None and ahead["c"] is c:
+                    s_new = min(s_new, ahead["s"] - (CAR_LEN + MIN_GAP))
+                if blocked and stop_s is not None:
+                    s_new = min(s_new, stop_s)
+                s_new = max(v["s"], min(s_new, c["length"]))
+                if s_new < wanted - 0.05:
+                    # blocked by the car ahead or the stop bar: the car is
+                    # physically held, so its speed must fall with it
+                    v["v"] = max(0.0, s_new - v["s"])
+                v["s"] = s_new
+
                 if v["v"] < 0.6:
                     v["wait"] += 1.0
                 if v["t"] == 2 and self.evp:
@@ -400,24 +485,32 @@ class Sim:
 
     def handle_evp(self, v, c, t, events):
         for jd, jj in zip(c["jdist"], c["juncs"]):
-            dist = jd - 12.0 - v["s"]
-            if -12.0 < dist < 110.0 and jj not in v["evp_done"]:
+            dist = jd - v["s"]
+            if -20.0 < dist < 200.0 and jj not in v["evp_done"]:
                 v["evp_done"].add(jj)
-                self.evp_active[jj] = t + 30
-                if self.green_axis(jj) != c["axis"]:
-                    self.lights[jj]["phase"] = 0 if c["axis"] == "NS" else 2
+                eta = max(0.0, dist) / max(4.0, v["v"])
+                self.evp_active[jj] = t + eta + 20.0
+                if self.green_axis(jj) == c["axis"]:
                     self.lights[jj]["t_in"] = 0.0
+                else:
+                    # clearance first: yellow out the conflicting phase, then
+                    # flip once the box is empty (or after 4 s at most)
+                    self.lights[jj]["phase"] = 1
+                    self.evp_pending[jj] = c["axis"]
+                    self.evp_pending_t[jj] = t
                 events.append("t=%d %s EVP grant amb_%d ETA %ds" % (t, jj, v["id"], int(max(0, dist) / VMAX)))
-        for jj in list(self.evp_active):
-            if self.evp_active[jj] <= t:
-                del self.evp_active[jj]
-                events.append("t=%d %s EVP released" % (t, jj))
 
     def frame(self, t, events):
         self.veh = [v for v in self.veh if v["s"] < v["c"]["length"]]
         veh = []
         for v in self.veh:
             x, y, ang = pos_at(v["c"], v["s"])
+            # keep the two directions in their own lane: offset perpendicular
+            # to the right of travel (reverse corridors sit on the other side)
+            off = LANE_M  # right-hand traffic: the perpendicular flips with heading
+            rad = math.radians(ang)
+            x += -math.sin(rad) * off
+            y += math.cos(rad) * off
             veh.append([v["id"], v["t"], round(x, 1), round(y, 1), round(ang, 1), round(v["v"], 1)])
         tls = {}
         for j, L in self.lights.items():
@@ -456,6 +549,28 @@ class Sim:
                     worst_approach_wait_s=round(worst, 1), amb_timeloss_s=amb_loss, co2_g_per_veh_km=co2)
 
 
+def add_countdown(frames, junctions):
+    """Seconds until the light next changes, read back off the phase record.
+
+    Walking the frames backwards keeps the countdown perfectly in sync with
+    the phase each frame actually records - nothing is assumed about the plan.
+    """
+    for j in junctions:
+        rem = 0
+        nxt = None
+        for fr in reversed(frames):
+            st = fr["tls"].get(j)
+            if not st:
+                continue
+            if nxt is None or st["phase"] != nxt:
+                rem = 1
+            else:
+                rem += 1
+            st["remaining"] = rem
+            nxt = st["phase"]
+    return frames
+
+
 def render_mock(arm, seed, horizon=3600):
     sim = Sim(arm, seed)
     frames = []
@@ -467,11 +582,11 @@ def render_mock(arm, seed, horizon=3600):
             events.append("t=%d tier T1_MAXPRESSURE -> T0_PPO (recovered)" % t)
         if t == 600 and sim.adaptive:
             events.append("t=%d shield override veto_min_green at B1" % t)
-        sim.step_lights(t)
+        sim.step_lights(t, events)
         sim.spawn(t, events)
         sim.step_veh(t, events)
         frames.append(sim.frame(t, events))
-    return frames
+    return add_countdown(frames, sorted(JUNC_XY))
 
 
 def quantize(frames):

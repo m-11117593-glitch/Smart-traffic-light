@@ -1,7 +1,24 @@
 window.M3 = window.M3 || {};
 (function (M) {
   "use strict";
-  var SQUASH = 0.7;
+  /* ---- map geometry, in world metres ---------------------------------
+     These MUST match tools/build_site_data.py, which positions the demo
+     traffic with the same numbers:
+       ROAD_M   painted roadbed width
+       LANE_M   centre of one direction's lane - a quarter of the road, so
+                every vehicle sits exactly half way to its own curb
+       BAR_M    painted stop bar, just outside the junction box
+       CAR_L/CAR_W  vehicle footprint, a fixed fraction of the road, so a
+                car is always the same size relative to its lane at any zoom
+     Everything painted is multiplied by the live map scale, so the whole
+     picture grows and shrinks together and nothing drifts off its lane. */
+  var ROAD_M = 62;
+  var LANE_M = ROAD_M / 4;
+  var BAR_M = ROAD_M / 2 + 6;
+  var BAR_HALF = ROAD_M / 2;
+  var CAR_L = 21.6;
+  var CAR_W = ROAD_M * 0.28;
+  var MIN_GAP_M = 13.2;
   var FB = {
     ground: "#F1F5F9", ground2: "#E8EEF7", road: "#FFFFFF", edge: "#CBD5E1", lane: "#CBD5E1",
     veh: "#64748B", bus: "#D97706", evp: "#2563EB", queue: "#D97706", blocked: "#E11D48",
@@ -67,7 +84,7 @@ window.M3 = window.M3 || {};
     var c = this.canvas;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var w = c.clientWidth || 480;
-    var h = c.clientHeight || Math.round(w / 2.15);
+    var h = c.clientHeight || Math.round(w / 1.38);
     this.dpr = dpr;
     this.w = w;
     this.h = h;
@@ -97,8 +114,15 @@ window.M3 = window.M3 || {};
     var gw = Math.max(1, b[2] - b[0]);
     var gh = Math.max(1, b[3] - b[1]);
     var pad = 16;
-    /* one scale for both axes: stretching a street grid reads as distortion */
-    this.scale = Math.min((this.w - pad * 2) / gw, (this.h - pad * 2) / (gh * SQUASH));
+    var aw = Math.max(1, this.w - pad * 2);
+    var ah = Math.max(1, this.h - pad * 2);
+    /* One scale for both axes - stretching a street grid reads as
+       distortion. A square map in a wide pane would leave big letterbox
+       margins, so the viewport is cropped to the canvas aspect instead and
+       the roads simply run off the edge of the frame. */
+    var vw = gw, vh = gw * (ah / aw);
+    if (vh > gh) { vh = gh; vw = gh * (aw / ah); }
+    this.scale = Math.min(aw / vw, ah / vh);
     this.scaleX = this.scaleY = this.scale;
     this.cx = (b[0] + b[2]) / 2;
     this.cy = (b[1] + b[3]) / 2;
@@ -107,7 +131,7 @@ window.M3 = window.M3 || {};
   Renderer.prototype.p = function (x, y) {
     return [
       this.w / 2 + (x - this.cx) * this.scaleX,
-      this.h / 2 + (y - this.cy) * this.scaleY * SQUASH
+      this.h / 2 + (y - this.cy) * this.scaleY
     ];
   };
 
@@ -138,23 +162,26 @@ window.M3 = window.M3 || {};
       ctx.beginPath();
       ctx.moveTo(pt[0][0], pt[0][1]);
       for (var i = 1; i < pt.length; i++) ctx.lineTo(pt[i][0], pt[i][1]);
-      ctx.lineCap = "round";
+      /* flat caps: a road that leaves the frame ends flush with the edge
+         instead of bulging a round nose into view */
+      ctx.lineCap = "butt";
       ctx.lineJoin = "round";
     }
 
+    var roadPx = ROAD_M * this.scale;
     if (!c.dark) {
       ctx.save();
       ctx.translate(0, 1.5);
       ctx.strokeStyle = "rgba(15, 23, 42, .055)";
-      ctx.lineWidth = 19;
+      ctx.lineWidth = roadPx + 5;
       paths.forEach(function (pt) { trace(pt); ctx.stroke(); });
       ctx.restore();
     }
     ctx.strokeStyle = c.edge;
-    ctx.lineWidth = 17;
+    ctx.lineWidth = roadPx + 3;
     paths.forEach(function (pt) { trace(pt); ctx.stroke(); });
     ctx.strokeStyle = c.road;
-    ctx.lineWidth = 14;
+    ctx.lineWidth = roadPx;
     paths.forEach(function (pt) { trace(pt); ctx.stroke(); });
 
     ctx.save();
@@ -166,14 +193,22 @@ window.M3 = window.M3 || {};
     ctx.restore();
   };
 
-  /* Junction pads hide the seams where edges meet. */
+  /* Junction pads hide the seams where edges meet. One roadbed across plus
+     the road's own edge line, so the curb runs round the corner without a
+     notch, and the pad still stops short of the stop bars outside it. */
   Renderer.prototype.pads = function () {
     var ctx = this.ctx, self = this, c = palette();
     var j = this.geo.junctions || {};
+    var half = (ROAD_M / 2) * self.scale;
+    var rim = half + 1.5;
     Object.keys(j).forEach(function (id) {
       var q = self.p(j[id][0], j[id][1]);
       ctx.beginPath();
-      ctx.roundRect(q[0] - 11, q[1] - 11, 22, 22, 5);
+      ctx.roundRect(q[0] - rim, q[1] - rim, rim * 2, rim * 2, 5);
+      ctx.fillStyle = c.edge;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(q[0] - half, q[1] - half, half * 2, half * 2, 4);
       ctx.fillStyle = c.road;
       ctx.fill();
       ctx.strokeStyle = c.edge;
@@ -182,9 +217,65 @@ window.M3 = window.M3 || {};
     });
   };
 
+  /* White stop bars BAR_M before every junction, one per approach. Each bar
+     spans only the half of the road that is coming towards the junction:
+     from the centre line out to the curb. Derived from the edge geometry,
+     so it follows any recorded network. */
+  Renderer.prototype.stopBars = function () {
+    var ctx = this.ctx, self = this, c = palette();
+    var j = this.geo.junctions || {}, edges = this.geo.edges || {};
+    var jids = Object.keys(j);
+
+    function bar(jx, jy, vx, vy) {
+      var a = self.p(jx, jy);
+      var b = self.p(jx + vx * BAR_M, jy + vy * BAR_M);
+      var sx = b[0] - a[0], sy = b[1] - a[1];
+      var sl = Math.hypot(sx, sy) || 1;
+      /* u points away from the junction; the traffic that this bar holds
+         back drives the other way, so its lane is on the right of travel,
+         which is (u.y, -u.x) on screen. */
+      var ux = sx / sl, uy = sy / sl;
+      var px = uy, py = -ux;
+      var half = BAR_HALF * self.scale;
+      ctx.beginPath();
+      ctx.moveTo(b[0], b[1]);
+      ctx.lineTo(b[0] + px * half, b[1] + py * half);
+      ctx.lineCap = "butt";
+      /* On dark asphalt the bar is white. On the light theme the road is
+         white too, so the same bar turns dark ink - either way it is the
+         paint that reads against the road. */
+      ctx.strokeStyle = alpha(c.ink, c.dark ? 0.5 : 0.2);
+      ctx.lineWidth = c.dark ? 4.6 : 4.2;
+      ctx.stroke();
+      ctx.strokeStyle = c.dark ? "#FFFFFF" : alpha(c.ink, 0.72);
+      ctx.lineWidth = c.dark ? 2.8 : 2.6;
+      ctx.stroke();
+    }
+
+    Object.keys(edges).forEach(function (id) {
+      var sh = edges[id].shape || [];
+      if (sh.length < 2) return;
+      [0, sh.length - 1].forEach(function (idx) {
+        var pt = sh[idx];
+        var other = idx === 0 ? sh[1] : sh[sh.length - 2];
+        for (var k = 0; k < jids.length; k++) {
+          var jx = j[jids[k]][0], jy = j[jids[k]][1];
+          if (Math.abs(pt[0] - jx) > 0.8 || Math.abs(pt[1] - jy) > 0.8) continue;
+          var vx = other[0] - pt[0], vy = other[1] - pt[1];
+          var vl = Math.hypot(vx, vy) || 1;
+          bar(jx, jy, vx / vl, vy / vl);
+        }
+      });
+    });
+  };
+
+  /* Signal head: a horizontal bar for the EW axis, a vertical bar for NS,
+     plus the seconds-to-change the frame records for that phase. */
   Renderer.prototype.signals = function (frame) {
     var ctx = this.ctx, self = this, c = palette();
     var j = this.geo.junctions || {};
+    var fam = window.getComputedStyle(document.body).fontFamily || "sans-serif";
+
     Object.keys(j).forEach(function (id) {
       var xy = j[id];
       var q = self.p(xy[0], xy[1]);
@@ -192,32 +283,38 @@ window.M3 = window.M3 || {};
       var greenNS = st && st.phase === 0;
       var greenEW = st && st.phase === 2;
       var yellow = st && (st.phase === 1 || st.phase === 3);
+      var rem = st && typeof st.remaining === "number" && isFinite(st.remaining)
+        ? Math.max(0, Math.round(st.remaining)) : null;
+
+      var W = rem === null ? 26 : 46, H = 20;
+      var x0 = q[0] + 13, y0 = q[1] - 46;
 
       ctx.save();
-      ctx.translate(q[0], q[1]);
-
       ctx.beginPath();
-      ctx.roundRect(-9, -9, 18, 18, 5);
-      ctx.fillStyle = c.chip;
+      ctx.roundRect(x0, y0, W, H, 5);
+      ctx.fillStyle = alpha(c.chip, 0.96);
       ctx.fill();
       ctx.strokeStyle = c.edge;
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      if (yellow) {
-        ctx.fillStyle = c.queue;
-        ctx.fillRect(-6, -1.5, 12, 3);
-      } else if (greenEW) {
-        ctx.fillStyle = c.evp;
-        ctx.fillRect(-6.5, -2, 13, 4);
-      } else if (greenNS) {
-        ctx.fillStyle = c.evp;
-        ctx.fillRect(-2, -6.5, 4, 13);
-      } else {
-        ctx.fillStyle = c.edge;
-        ctx.beginPath();
-        ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
-        ctx.fill();
+      var hx = x0 + 6, hy = y0 + H / 2;
+      ctx.beginPath();
+      ctx.roundRect(hx, hy - 2, 12, 4, 2);
+      ctx.fillStyle = greenEW ? c.evp : (yellow ? c.queue : alpha(c.edge, 0.6));
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.roundRect(hx + 16, hy - 6, 4, 12, 2);
+      ctx.fillStyle = greenNS ? c.evp : (yellow ? c.queue : alpha(c.edge, 0.6));
+      ctx.fill();
+
+      if (rem !== null) {
+        ctx.fillStyle = yellow ? c.queue : c.ink;
+        ctx.font = "650 9.5px " + fam;
+        ctx.textAlign = "right";
+        ctx.fillText(String(rem), x0 + W - 5, y0 + 13.5);
+        ctx.textAlign = "start";
       }
       ctx.restore();
     });
@@ -240,21 +337,26 @@ window.M3 = window.M3 || {};
     stopped.forEach(function (v) {
       var q = self.p(v[2], v[3]);
       var rad = v[4] * Math.PI / 180;
-      var ang = Math.atan2(Math.sin(rad) * self.scaleY * SQUASH, Math.cos(rad) * self.scaleX);
+      var ang = Math.atan2(Math.sin(rad) * self.scaleY, Math.cos(rad) * self.scaleX);
+      /* the hatch fills the open asphalt this car is holding: one car
+         length of gap behind it, inside its own lane */
+      var L = (CAR_L / 2) * self.scale, Wd = (CAR_W / 2) * self.scale;
+      var gapPx = MIN_GAP_M * self.scale;
+      var x0 = -L - gapPx * 1.06, w = gapPx * 0.92, h = Wd * 1.55;
       ctx.save();
       ctx.translate(q[0], q[1]);
       ctx.rotate(ang);
       ctx.beginPath();
-      ctx.roundRect(-24, -4.5, 15, 9, 2);
+      ctx.roundRect(x0, -h / 2, w, h, 2);
       ctx.clip();
       ctx.beginPath();
-      ctx.translate(-24, 0);
+      ctx.translate(x0, 0);
       ctx.strokeStyle = alpha(c.queue, 0.55);
       ctx.lineWidth = 1.3;
-      for (var k = 0; k < 20; k += 4) {
+      for (var k = 0; k < w + h + 6; k += 4) {
         ctx.beginPath();
-        ctx.moveTo(k, -5);
-        ctx.lineTo(k + 5, 5);
+        ctx.moveTo(k, -h / 2 - 1);
+        ctx.lineTo(k + h, h / 2 + 1);
         ctx.stroke();
       }
       ctx.restore();
@@ -269,7 +371,7 @@ window.M3 = window.M3 || {};
         var v = veh[i];
         if (v[5] >= 0.6) continue;
         var dx = v[2] - xy[0], dy = v[3] - xy[1];
-        if (dx * dx + dy * dy < 55 * 55) near++;
+        if (dx * dx + dy * dy < 70 * 70) near++;
       }
       if (near < 4) return;
       ctx.save();
@@ -277,27 +379,59 @@ window.M3 = window.M3 || {};
       ctx.strokeStyle = alpha(c.blocked, 0.75);
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(q[0], q[1], 15, 0, Math.PI * 2);
+      ctx.arc(q[0], q[1], ROAD_M * 0.42 * self.scale, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     });
   };
 
+  function angLerp(a, b, k) {
+    var d = ((b - a + 540) % 360) - 180;
+    return a + d * k;
+  }
+
   Renderer.prototype.vehicles = function (frame, t) {
     var ctx = this.ctx, self = this, c = palette();
     var veh = frame.veh || [];
+    var a = this._alpha || 0;
+    var nxt = null, prv = null;
+    if (a > 0.001 && this._next && this._next.veh) {
+      nxt = {};
+      for (var n = 0; n < this._next.veh.length; n++) nxt[this._next.veh[n][0]] = this._next.veh[n];
+    }
+    if (this._prev && this._prev.veh) {
+      prv = {};
+      for (var m = 0; m < this._prev.veh.length; m++) prv[this._prev.veh[m][0]] = this._prev.veh[m];
+    }
     this._hits = [];
-    ctx.save();
 
     for (var i = 0; i < veh.length; i++) {
       var v = veh[i];
-      var type = v[1], x = v[2], y = v[3], ang = v[4] * Math.PI / 180, sp = v[5];
+      var type = v[1], x = v[2], y = v[3], deg = v[4], sp = v[5];
+      var brake = false;
+
+      if (nxt && nxt[v[0]]) {
+        var nx = nxt[v[0]];
+        /* A car that is standing still in both frames gets no interpolation
+           at all, so it cannot shimmer between samples. */
+        if (sp > 0.15 || nx[5] > 0.15) {
+          x += (nx[2] - x) * a;
+          y += (nx[3] - y) * a;
+          deg = angLerp(deg, nx[4], a);
+        }
+      }
+      if (prv && prv[v[0]] && prv[v[0]][5] > sp + 0.9 && sp > 0.1) brake = true;
+
+      var ang = deg * Math.PI / 180;
       var q = self.p(x, y);
       if (q[0] < -20 || q[0] > self.w + 20 || q[1] < -20 || q[1] > self.h + 20) continue;
-      var dx = Math.cos(ang) * self.scaleX, dy = Math.sin(ang) * self.scaleY * SQUASH;
+      var dx = Math.cos(ang) * self.scaleX, dy = Math.sin(ang) * self.scaleY;
       var len = Math.hypot(dx, dy) || 1;
       dx /= len; dy /= len;
-      var L = type === 1 ? 6.2 : 4.4, Wd = type === 1 ? 3.1 : 2.4;
+      /* a bus is a bit longer and wider than a car, but both are drawn as a
+         fixed fraction of the lane so the spacing in the data stays true */
+      var L = (CAR_L / 2) * self.scale * (type === 1 ? 1.3 : 1);
+      var Wd = (CAR_W / 2) * self.scale * (type === 1 ? 1.06 : 1);
       var col = type === 2 ? c.evp : (type === 1 ? c.bus : c.veh);
 
       this._hits.push({ x: q[0], y: q[1], type: type, sp: sp, arm: this.armId });
@@ -305,13 +439,13 @@ window.M3 = window.M3 || {};
       if (type === 2) {
         var phase = ((t * 1.1) % 2) / 2;
         ctx.beginPath();
-        ctx.arc(q[0], q[1], 6 + phase * 16, 0, Math.PI * 2);
+        ctx.arc(q[0], q[1], L * 0.9 + phase * L * 2.2, 0, Math.PI * 2);
         ctx.strokeStyle = alpha(c.evp, 0.5 * (1 - phase));
         ctx.lineWidth = 1.6;
         ctx.stroke();
       }
       if (sp > 1) {
-        var trail = Math.min(14, sp * 0.9);
+        var trail = Math.min(L * 1.7, sp * 1.2 * self.scale);
         ctx.beginPath();
         ctx.moveTo(q[0] - dx * trail, q[1] - dy * trail);
         ctx.lineTo(q[0], q[1]);
@@ -331,15 +465,34 @@ window.M3 = window.M3 || {};
       ctx.fillStyle = col;
       ctx.globalAlpha = sp < 0.6 ? 0.9 : 1;
       ctx.beginPath();
-      ctx.roundRect(-L, -Wd, L * 2, Wd * 2, Wd * 0.45);
+      ctx.roundRect(-L, -Wd, L * 2, Wd * 2, Wd * 0.4);
       ctx.fill();
+      /* a hairline border keeps a car readable against a white road and
+         against the car in front of it */
       ctx.shadowColor = "transparent";
+      ctx.strokeStyle = alpha(c.dark ? "#0B1220" : "#0F172A", c.dark ? 0.55 : 0.34);
+      ctx.lineWidth = 1;
+      ctx.stroke();
       ctx.globalAlpha = 1;
 
+      /* brake lights flare while the car is shedding speed */
+      if (brake) {
+        ctx.fillStyle = alpha(c.blocked, 0.28);
+        ctx.beginPath();
+        ctx.roundRect(-L - 1.6, -Wd, 2.4, Wd * 2, 1);
+        ctx.fill();
+        ctx.fillStyle = c.blocked;
+        ctx.beginPath();
+        ctx.arc(-L + 1.2, -Wd * 0.62, Math.max(1, Wd * 0.2), 0, Math.PI * 2);
+        ctx.arc(-L + 1.2, Wd * 0.62, Math.max(1, Wd * 0.2), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       if (type === 2) {
+        var u = Wd * 0.34;
         ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(-0.6, -1.9, 1.2, 3.8);
-        ctx.fillRect(-1.9, -0.6, 3.8, 1.2);
+        ctx.fillRect(-u / 2, -Wd * 0.55, u, Wd * 1.1);
+        ctx.fillRect(-Wd * 0.55, -u / 2, Wd * 1.1, u);
       }
       ctx.restore();
     }
@@ -365,26 +518,36 @@ window.M3 = window.M3 || {};
         var to = j[ids[k]];
         var ddx = to[0] - from[0], ddy = to[1] - from[1];
         var dist = Math.hypot(ddx, ddy);
-        if (dist > 175) continue;
+        /* reach the neighbouring junction (250 m apart on this grid) but
+           not the diagonal one, so the ribbon follows one street */
+        if (dist > 275) continue;
         var q2 = self.p(to[0], to[1]);
+        /* the ribbon rides in the lane that feeds this junction: on the
+           right of the direction of travel, a quarter of the road out */
+        var dxr = q[0] - q2[0], dyr = q[1] - q2[1];
+        var dl = Math.hypot(dxr, dyr) || 1;
+        var ox = (-dyr / dl) * LANE_M * self.scale;
+        var oy = (dxr / dl) * LANE_M * self.scale;
+        var ax = q[0] + ox, ay = q[1] + oy, bx = q2[0] + ox, by = q2[1] + oy;
+
         ctx.beginPath();
-        ctx.moveTo(q[0], q[1]);
-        ctx.lineTo(q2[0], q2[1]);
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
         ctx.strokeStyle = alpha(c.evp, 0.16);
-        ctx.lineWidth = 10;
+        ctx.lineWidth = (ROAD_M / 2 - 3) * self.scale;
         ctx.lineCap = "round";
         ctx.stroke();
 
-        var ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]);
+        var ang = Math.atan2(by - ay, bx - ax);
         for (var n = 0; n < 3; n++) {
           var f = ((t * 0.28 + n / 3) % 1);
-          var px = q2[0] + (q[0] - q2[0]) * f;
-          var py = q2[1] + (q[1] - q2[1]) * f;
+          var px = bx + (ax - bx) * f;
+          var py = by + (ay - by) * f;
           chevron(ctx, px, py, ang + Math.PI, 3.4, alpha(c.evp, 0.75));
         }
       }
 
-      var r = 17 + ((t * 24) % 20);
+      var r = ROAD_M * 0.42 * self.scale + ((t * 24) % 20) * self.scale;
       ctx.beginPath();
       ctx.arc(q[0], q[1], r, 0, Math.PI * 2);
       ctx.strokeStyle = alpha(c.evp, 0.42);
@@ -395,7 +558,7 @@ window.M3 = window.M3 || {};
       ctx.font = "600 9px " + (window.getComputedStyle(document.body).fontFamily || "sans-serif");
       var tw = ctx.measureText(label).width;
       ctx.beginPath();
-      ctx.roundRect(q[0] + 10, q[1] - 22, tw + 12, 16, 5);
+      ctx.roundRect(q[0] + 12, q[1] + ROAD_M * 0.28 * self.scale, tw + 12, 16, 5);
       ctx.fillStyle = c.chip;
       ctx.fill();
       ctx.strokeStyle = alpha(c.evp, 0.5);
@@ -403,7 +566,7 @@ window.M3 = window.M3 || {};
       ctx.stroke();
       ctx.fillStyle = c.evp;
       ctx.textAlign = "left";
-      ctx.fillText(label, q[0] + 16, q[1] - 11);
+      ctx.fillText(label, q[0] + 18, q[1] + ROAD_M * 0.28 * self.scale + 11);
     }
   };
 
@@ -423,7 +586,12 @@ window.M3 = window.M3 || {};
       return;
     }
 
+    this._alpha = (opts && opts.alpha) || 0;
+    this._next = (opts && opts.next) || null;
+    this._prev = (opts && opts.prev) || null;
+
     this.roads();
+    this.stopBars();
     this.pads();
     this.queues(frame);
     this.evp(frame, frame.t);
@@ -449,7 +617,7 @@ window.M3 = window.M3 || {};
 
   /* Nearest vehicle to a pointer position, in CSS pixels. */
   Renderer.prototype.hit = function (x, y) {
-    var best = null, bestD = 12 * 12;
+    var best = null, bestD = 14 * 14;
     for (var i = 0; i < this._hits.length; i++) {
       var h = this._hits[i];
       var dx = h.x - x, dy = h.y - y;
