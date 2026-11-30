@@ -269,8 +269,10 @@ window.M3 = window.M3 || {};
     });
   };
 
-  /* Signal head: a horizontal bar for the EW axis, a vertical bar for NS,
-     plus the seconds-to-change the frame records for that phase. */
+  /* Signal head: four spokes, one per approach (N, E, S, W). The approach
+     that holds the green lights up, the rest stay grey, and a yellow shows
+     as the amber spoke before it hands over. Seconds-to-change comes from
+     the frame, never from the clock in the browser. */
   Renderer.prototype.signals = function (frame) {
     var ctx = this.ctx, self = this, c = palette();
     var j = this.geo.junctions || {};
@@ -280,13 +282,12 @@ window.M3 = window.M3 || {};
       var xy = j[id];
       var q = self.p(xy[0], xy[1]);
       var st = (frame.tls && frame.tls[id]) || null;
-      var greenNS = st && st.phase === 0;
-      var greenEW = st && st.phase === 2;
-      var yellow = st && (st.phase === 1 || st.phase === 3);
+      var arm = st && st.arm;                 // "N" | "E" | "S" | "W" | null
+      var yellow = st && st.state === "y";
       var rem = st && typeof st.remaining === "number" && isFinite(st.remaining)
         ? Math.max(0, Math.round(st.remaining)) : null;
 
-      var W = rem === null ? 26 : 46, H = 20;
+      var W = rem === null ? 28 : 52, H = 21;
       var x0 = q[0] + 13, y0 = q[1] - 46;
 
       ctx.save();
@@ -298,22 +299,33 @@ window.M3 = window.M3 || {};
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      var hx = x0 + 6, hy = y0 + H / 2;
-      ctx.beginPath();
-      ctx.roundRect(hx, hy - 2, 12, 4, 2);
-      ctx.fillStyle = greenEW ? c.evp : (yellow ? c.queue : alpha(c.edge, 0.6));
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.roundRect(hx + 16, hy - 6, 4, 12, 2);
-      ctx.fillStyle = greenNS ? c.evp : (yellow ? c.queue : alpha(c.edge, 0.6));
-      ctx.fill();
+      var hx = x0 + 10, hy = y0 + H / 2;
+      [[0, -1, "N"], [1, 0, "E"], [0, 1, "S"], [-1, 0, "W"]].forEach(function (d) {
+        var live = arm === d[2];
+        ctx.beginPath();
+        ctx.lineWidth = 3.6;
+        ctx.lineCap = "round";
+        ctx.moveTo(hx + d[0] * 2.0, hy + d[1] * 2.0);
+        ctx.lineTo(hx + d[0] * 7.2, hy + d[1] * 7.2);
+        ctx.strokeStyle = live ? (yellow ? c.queue : c.evp) : alpha(c.edge, 0.55);
+        ctx.stroke();
+      });
+      if (arm) {
+        /* a dot on the lit spoke: colour alone is never the only cue */
+        ctx.beginPath();
+        ctx.arc(hx + (arm === "E" ? 7.2 : arm === "W" ? -7.2 : 0),
+                hy + (arm === "S" ? 7.2 : arm === "N" ? -7.2 : 0), 1.7, 0, Math.PI * 2);
+        ctx.fillStyle = yellow ? c.queue : c.evp;
+        ctx.fill();
+      }
+      ctx.lineCap = "butt";
+      ctx.lineWidth = 1;
 
       if (rem !== null) {
         ctx.fillStyle = yellow ? c.queue : c.ink;
         ctx.font = "650 9.5px " + fam;
         ctx.textAlign = "right";
-        ctx.fillText(String(rem), x0 + W - 5, y0 + 13.5);
+        ctx.fillText(String(rem), x0 + W - 5, y0 + 14.5);
         ctx.textAlign = "start";
       }
       ctx.restore();

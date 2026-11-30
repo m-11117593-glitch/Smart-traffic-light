@@ -48,7 +48,7 @@ window.M3 = window.M3 || {};
             "</div>" +
           "</div>" +
           "<div class=\"card-sub cmp-note\">pick any two arms - hover a vehicle for its speed and state. " +
-            "Cars pick a turn at each junction: right turns swing free, left turns wait for a gap in the oncoming flow.</div>" +
+            "Every junction runs one approach at a time - north, east, south, west - and each car picks straight, right or left with equal odds, so any car can leave on any arm. A left turn is protected and never meets oncoming traffic. The signal head on the map is four spokes; the lit spoke (with a dot) is the approach that holds the green, and the number beside it is the seconds until the light changes.</div>" +
           "<div data-role=\"player\"></div>" +
         "</div>" +
 

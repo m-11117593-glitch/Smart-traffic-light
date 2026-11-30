@@ -253,7 +253,9 @@ MIN_GAP = 13.2
 CLEAR_M = 7.0
 STOP_M = BAR_M + CLEAR_M + CAR_LEN / 2.0
 HEADWAY_T = 0.9
-SPAWN_MEAN = 22.0      # seconds between vehicles on one corridor
+SPAWN_MEAN = 56.0      # seconds between vehicles on one corridor
+                       # one approach at a time is a quarter of the capacity
+                       # of an NS/EW plan, so the demand has to fit under it
 BRAKE = 3.4
 ACCEL_BLEND = 0.40
 BRAKE_BLEND = 0.62
@@ -261,6 +263,16 @@ BRAKE_BLEND = 0.62
 
 TURN_R = 34.0
 TURN_STEPS = 12
+
+# --- signal plan: one approach at a time, four greens per cycle ----------
+# Each junction serves N, then E, then S, then W, each with its own green
+# and its own yellow. Nobody crosses anybody: a left turn is protected, so
+# it no longer has to wait for a gap in the oncoming lane.
+ARMS = ("N", "E", "S", "W")
+YELLOW_S = 5.0      # long enough for a car already in the box to clear it
+GREEN_FIX = 12.0    # fixed-time green per approach
+GREEN_MIN = 8.0     # adaptive: never shorter, so every arm gets served
+GREEN_MAX = 28.0    # adaptive: never longer, so no arm starves
 
 
 def _polyline(pts):
@@ -273,6 +285,13 @@ def _polyline(pts):
         d += seg
         cum.append(d)
     return dict(pts=[(float(a), float(b)) for a, b in pts], segs=segs, length=d, cum=cum)
+
+
+def _side(u):
+    """Which side of the junction a leg comes from, from its heading."""
+    if abs(u[0]) >= abs(u[1]):
+        return "W" if u[0] > 0 else "E"
+    return "N" if u[1] > 0 else "S"
 
 
 def _heading(leg):
@@ -326,6 +345,7 @@ def build_network():
                 continue
             u = _heading(leg)
             leg["stop"] = leg["length"] - STOP_M
+            leg["arm"] = _side(u)
             for turn, sign in (("R", 1.0), ("L", -1.0)):
                 # keep the direction of travel on the screen sense of the
                 # map: a right turn swings towards +x when heading +y
@@ -339,7 +359,7 @@ def build_network():
                 arc.update(id="%s_%s_%s" % (jid, lid, turn), axis="TURN", junc=None,
                            entry=False, portal=False, move={}, next=None, next_s=0.0,
                            oncoming=None, stop=None, from_axis=leg["axis"], at=jid,
-                           src=lid)
+                           src=lid, from_arm=leg["arm"])
                 out = starting_at(J, v)
                 if out is not None:
                     arc["next"] = out["id"]
@@ -405,27 +425,25 @@ class Sim:
         if vt == 2:
             return "S"
         r = rnd.random()
-        return "S" if r < 0.58 else ("R" if r < 0.79 else "L")
+        # a third each way: every car can leave the junction on any arm
+        return "S" if r < 1.0 / 3.0 else ("R" if r < 2.0 / 3.0 else "L")
 
-    def green_axis(self, j):
+    def green_arm(self, j):
+        """Which approach has the green right now, or None during a yellow."""
         ph = self.lights[j]["phase"]
-        if ph == 0:
-            return "NS"
-        if ph == 2:
-            return "EW"
-        return None
+        return ARMS[ph // 2] if ph % 2 == 0 else None
 
-    def queue(self, j, axis):
+    def queue(self, j, arm):
         n = 0
         for v in self.veh:
             c = v["c"]
-            if c["junc"] != j or c["axis"] != axis or c["stop"] is None:
+            if c["junc"] != j or c.get("arm") != arm or c["stop"] is None:
                 continue
             if -1.0 < c["stop"] - v["s"] < 90.0:
                 n += 1
         return n
 
-    def box_clear(self, j, axis):
+    def box_clear(self, j, arm):
         """True when nobody of the conflicting movement still owns the box.
 
         A car owns the box from the moment it crosses its own stop line until
@@ -437,12 +455,12 @@ class Sim:
             if c["axis"] == "TURN":
                 if c.get("at") != j:
                     continue
-                other = c.get("from_axis")
+                other = c.get("from_arm")
             elif c["junc"] == j and v["s"] > c["stop"] + 0.5:
-                other = c["axis"]
+                other = c.get("arm")
             else:
                 continue
-            if other != axis:
+            if other != arm:
                 return False
         return True
 
@@ -457,15 +475,9 @@ class Sim:
         # and so is a queue forming where we would land
         if self.no_room(pos_on, phan, eid, es, v["id"], 40.0, sp_max=SLOW_V):
             return False
-        return not (v["mv"] == "L" and self.oncoming_near(c))
-
-    def oncoming_near(self, c):
-        """A car coming the other way is close enough to own the box."""
-        oid = c.get("oncoming")
-        if not oid:
-            return False
-        o = self.legs[oid]
-        return any(v["c"] is o and o["length"] - v["s"] < 150.0 for v in self.veh)
+        # a left turn is protected: only one approach moves at a time, so
+        # nothing is coming the other way while we are turning across it
+        return True
 
     def step_lights(self, t, events=None):
         for jj in [k for k, until in self.evp_active.items() if until <= t]:
@@ -476,42 +488,42 @@ class Sim:
         for j, L in self.lights.items():
             want = self.evp_pending.get(j)
             if want and (t - self.evp_pending_t[j] >= 4 or self.box_clear(j, want)):
-                cur = "NS" if L["phase"] == 0 else ("EW" if L["phase"] == 2 else None)
+                cur = self.green_arm(j)
                 if cur == want:
                     del self.evp_pending[j]
                 elif cur is not None:
-                    # never slam from green to green: go through the yellow
-                    # first, so whatever is crossing has time to clear
-                    L["phase"] = 1 if cur == "NS" else 3
+                    # never slam from one green to another: yellow out first
+                    # so whatever is crossing has time to clear the box
+                    L["phase"] = (L["phase"] // 2) * 2 + 1
                     L["t_in"] = 0.0
-                else:
-                    L["phase"] = 0 if want == "NS" else 2
+                elif L["t_in"] >= 2.0:
+                    L["phase"] = ARMS.index(want) * 2
                     L["t_in"] = 0.0
                     del self.evp_pending[j]
-                if events is not None:
-                    events.append("t=%d %s EVP green" % (t, j))
-            held = self.evp_active.get(j) and t < self.evp_active[j]
-            if held:
-                # preemption: hold the ambulance axis green, timer frozen
+                    if events is not None:
+                        events.append("t=%d %s EVP green" % (t, j))
+            if self.evp_active.get(j) and t < self.evp_active[j] and self.green_arm(j):
+                # preemption: hold the ambulance approach green, timer frozen
                 L["t_in"] = 0.0
                 continue
             L["t_in"] += 1.0
-            if not self.adaptive:
-                dur = [20, 5, 20, 5][L["phase"]]
-                if L["t_in"] >= dur:
-                    L["phase"] = (L["phase"] + 1) % 4
+            ph = L["phase"]
+            if ph % 2 == 1:
+                # yellow between one approach and the next
+                if L["t_in"] >= YELLOW_S:
+                    L["phase"] = (ph + 1) % 8
                     L["t_in"] = 0.0
                 continue
-            ph = L["phase"]
-            if ph in (1, 3):
-                if L["t_in"] >= 5.0:
-                    L["phase"] = (ph + 1) % 4
+            if not self.adaptive:
+                if L["t_in"] >= GREEN_FIX:
+                    L["phase"] = (ph + 1) % 8
                     L["t_in"] = 0.0
             else:
-                cur = "NS" if ph == 0 else "EW"
-                other = "EW" if cur == "NS" else "NS"
-                if L["t_in"] >= 10.0 and (self.queue(j, other) > self.queue(j, cur) + 1 or L["t_in"] >= 60.0):
-                    L["phase"] = (ph + 1) % 4
+                # move on once this approach has nothing left to send, but
+                # never before the minimum, and never hold past the maximum
+                if L["t_in"] >= GREEN_MIN and (self.queue(j, ARMS[ph // 2]) == 0
+                                               or L["t_in"] >= GREEN_MAX):
+                    L["phase"] = (ph + 1) % 8
                     L["t_in"] = 0.0
 
     def spawn(self, t, events):
@@ -653,7 +665,7 @@ class Sim:
                     stop_s = c["stop"]
                     if v["s"] <= stop_s + 0.5:
                         jj = c["junc"]
-                        lit = self.green_axis(jj) == c["axis"]
+                        lit = self.green_arm(jj) == c["arm"]
                         # only the car at the line has to decide: the queue
                         # behind it keeps rolling up, so a box that is busy
                         # now is not a reason to brake a hundred metres back
@@ -674,7 +686,7 @@ class Sim:
                         # never drive into a box somebody else is still
                         # clearing: that is what turns a yellow into a
                         # collision when the phases swap
-                        if lit and near and not self.box_clear(jj, c["axis"]):
+                        if lit and near and not self.box_clear(jj, c["arm"]):
                             lit = False
                         if lit and near:
                             eid, es = self.exit_of(c, v["mv"])
@@ -735,13 +747,14 @@ class Sim:
         v["evp_done"].add(jj)
         eta = max(0.0, dist) / max(4.0, v["v"])
         self.evp_active[jj] = t + eta + 20.0
-        if self.green_axis(jj) == c["axis"]:
+        if self.green_arm(jj) == c["arm"]:
             self.lights[jj]["t_in"] = 0.0
         else:
             # clearance first: yellow out the conflicting phase, then
             # flip once the box is empty (or after 4 s at most)
-            self.lights[jj]["phase"] = 1
-            self.evp_pending[jj] = c["axis"]
+            self.lights[jj]["phase"] = (self.lights[jj]["phase"] // 2) * 2 + 1
+            self.lights[jj]["t_in"] = 0.0
+            self.evp_pending[jj] = c["arm"]
             self.evp_pending_t[jj] = t
         events.append("t=%d %s EVP grant amb_%d ETA %ds" % (t, jj, v["id"], int(max(0, dist) / VMAX)))
 
@@ -759,7 +772,8 @@ class Sim:
             veh.append([v["id"], v["t"], round(x, 1), round(y, 1), round(ang, 1), round(v["v"], 1)])
         tls = {}
         for j, L in self.lights.items():
-            tls[j] = dict(phase=int(L["phase"]), state=("G" if L["phase"] in (0, 2) else "y"),
+            tls[j] = dict(phase=int(L["phase"]), arm=self.green_arm(j),
+                          state=("G" if L["phase"] % 2 == 0 else "y"),
                           t_in_phase=round(L["t_in"], 1))
         k = self.kpis(t)
         tier = "T2_FIXED"
