@@ -489,7 +489,11 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
 .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
 .grid-line { stroke: var(--grid); stroke-width: 1; }
 .axis { fill: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-.bar { transform-box: fill-box; transform-origin: bottom; animation: barGrow .7s cubic-bezier(.2, .7, .3, 1) both; }
+/* bars hold at zero until the chart is scrolled into view, then grow */
+.bar { transform-box: fill-box; transform-origin: bottom; }
+.chart g.bar-g { opacity: 0; transition: opacity .3s ease; }
+.chart.in-view g.bar-g { opacity: 1; }
+.chart.in-view .bar { animation: barGrow .7s cubic-bezier(.2, .7, .3, 1) both; }
 @keyframes barGrow { from { transform: scaleY(0); opacity: .4; } to { transform: scaleY(1); opacity: 1; } }
 .chart-tip, .veh-tip {
   position: absolute; z-index: 6; pointer-events: none;

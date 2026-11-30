@@ -106,6 +106,19 @@ window.M3 = window.M3 || {};
 
     var tip = host.querySelector(".chart-tip");
     var svgEl = host.querySelector("svg");
+    /* grow the bars only while the chart is on screen; leaving the view
+       resets them so scrolling back down replays the growth */
+    if (svgEl) {
+      if (host.__io) { host.__io.disconnect(); host.__io = null; }
+      if (window.IntersectionObserver) {
+        host.__io = new IntersectionObserver(function (entries) {
+          for (var i = 0; i < entries.length; i++) host.classList.toggle("in-view", entries[i].isIntersecting);
+        }, { threshold: 0.35 });
+        host.__io.observe(svgEl);
+      } else {
+        host.classList.add("in-view");
+      }
+    }
     var hotEl = null;
     var setHot = function (g) {
       if (hotEl === g) return;
