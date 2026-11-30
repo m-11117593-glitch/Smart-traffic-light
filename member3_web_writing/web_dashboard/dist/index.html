@@ -1,11 +1,23 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GreenWave Edge - Adaptive Signal Control</title>
 <meta name="description" content="Retrofit adaptive signal controller with verified-safe ambulance priority. Simulation results.">
-<link rel="stylesheet" href="assets/styles.css?v=5">
+<script>
+  /* Pick the theme before first paint so there is no flash. Light is the
+     default even on OS-dark machines; only an explicit choice overrides it. */
+  (function () {
+    var t = "light";
+    try {
+      var s = window.localStorage.getItem("m3-theme");
+      if (s === "dark" || s === "light") t = s;
+    } catch (e) { /* file:// or private mode: keep the default */ }
+    document.documentElement.setAttribute("data-theme", t);
+  })();
+</script>
+<link rel="stylesheet" href="assets/styles.css?v=13">
 </head>
 <body>
 <div class="app">
@@ -45,6 +57,10 @@
           <select id="scenario"></select>
         </label>
         <span class="clock mono" id="build-clock"></span>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Switch theme">
+          <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+          <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
       </div>
     </header>
 
@@ -57,18 +73,20 @@
   </div>
 </div>
 
-<script src="assets/vendor/gsap.min.js?v=5"></script>
-<script src="assets/data/numbers.js?v=5"></script>
-<script src="assets/data/geometry.js?v=5"></script>
-<script src="assets/data/replay_files.js?v=5"></script>
-<script src="assets/ui/format.js?v=5"></script>
-<script src="assets/ui/counters.js?v=5"></script>
-<script src="assets/ui/chart.js?v=5"></script>
-<script src="assets/replay/loader.js?v=5"></script>
-<script src="assets/replay/renderer.js?v=5"></script>
-<script src="assets/replay/viewer.js?v=5"></script>
-<script src="assets/views/landing.js?v=5"></script>
-<script src="assets/views/algorithm.js?v=5"></script>
-<script src="assets/app.js?v=5"></script>
+<script src="assets/vendor/gsap.min.js?v=13"></script>
+<script src="assets/ui/theme.js?v=13"></script>
+<script src="assets/data/numbers.js?v=13"></script>
+<script src="assets/data/geometry.js?v=13"></script>
+<script src="assets/data/replay_files.js?v=13"></script>
+<script src="assets/ui/format.js?v=13"></script>
+<script src="assets/ui/counters.js?v=13"></script>
+<script src="assets/ui/chart.js?v=13"></script>
+<script src="assets/replay/loader.js?v=13"></script>
+<script src="assets/replay/renderer.js?v=13"></script>
+<script src="assets/replay/viewer.js?v=13"></script>
+<script src="assets/hero/city.js?v=13"></script>
+<script src="assets/views/landing.js?v=13"></script>
+<script src="assets/views/algorithm.js?v=13"></script>
+<script src="assets/app.js?v=13"></script>
 </body>
 </html>

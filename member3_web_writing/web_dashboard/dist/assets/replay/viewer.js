@@ -11,7 +11,8 @@ window.M3 = window.M3 || {};
     for (var i = 0; i < arms.length; i++) if (arms[i].id === id) return arms[i].label;
     return id;
   }
-  var TINT = { A0_fixed: "#FF2A85", A2_maxpressure: "#FF9F1C", A6_ppo_evp: "#00E5FF" };
+  var TINT = { A0_fixed: "var(--bar-a0)", A2_maxpressure: "var(--bar-a2)", A6_ppo_evp: "var(--bar-a6)" };
+  var TYPE = { 0: "Car", 1: "Bus", 2: "Ambulance" };
 
   function SplitReplay(host, opts) {
     this.host = host;
@@ -33,14 +34,15 @@ window.M3 = window.M3 || {};
   SplitReplay.prototype.build = function () {
     var self = this;
     var panes = this.arms.map(function (arm) {
-      var tint = TINT[arm] || "#5C6F8C";
+      var tint = TINT[arm] || "var(--bar-n)";
       return "<div class=\"pane\" data-arm=\"" + arm + "\">" +
         "<div class=\"pane-head\">" +
           "<div class=\"pane-name\"><i class=\"dot\" style=\"background:" + tint + "\"></i>" +
-            arm + " <span style=\"color:#8FA3C0;font-weight:400\">" + armLabel(arm) + "</span></div>" +
+            arm + " <span class=\"lbl\">" + armLabel(arm) + "</span></div>" +
           "<span class=\"pane-tag\" data-role=\"meta\"></span>" +
         "</div>" +
         "<canvas></canvas>" +
+        "<div class=\"veh-tip\" data-role=\"tip\"></div>" +
       "</div>";
     }).join("");
 
@@ -57,7 +59,7 @@ window.M3 = window.M3 || {};
         "</div>" +
       "</div>" +
       "<div class=\"buffer\" data-role=\"buffer\" hidden><span class=\"spin\"></span><span data-role=\"buffer-text\"></span></div>" +
-      "<div class=\"hint mono\" data-role=\"seed\" style=\"margin-top:8px;font-size:11px;color:#5C6F8C\"></div>";
+      "<div class=\"hint mono\" data-role=\"seed\" style=\"margin-top:8px;font-size:11px\"></div>";
 
     this.playBtn = this.host.querySelector("[data-role=play]");
     this.timeEl = this.host.querySelector("[data-role=time]");
@@ -75,6 +77,8 @@ window.M3 = window.M3 || {};
       var loader = new M.Replay.Loader(arm);
       self.loaders[arm] = loader;
       self.renderers[arm] = new M.Renderer(canvases[i], {});
+      self.renderers[arm].armId = arm;
+      self.bindTip(arm, canvases[i]);
       var meta = loader.meta;
       if (meta) {
         metas[i].textContent = "seed " + meta.seed + " | " + meta.frames + " s";
@@ -128,6 +132,35 @@ window.M3 = window.M3 || {};
     this.draw();
     this.updateTime();
     if (!reduce && this.opts.autoplay !== false) this.resume();
+  };
+
+  /* Hover tooltip. offsetX/offsetY are CSS pixels and the renderer stores its
+     hit points in CSS pixels too, so Retina/4K backing-store scaling cannot
+     shift the tooltip away from the vehicle. */
+  SplitReplay.prototype.bindTip = function (arm, canvas) {
+    var self = this;
+    var tip = canvas.parentNode.querySelector("[data-role=tip]");
+    if (!tip) return;
+    canvas.addEventListener("pointermove", function (e) {
+      var rect = canvas.getBoundingClientRect();
+      var x = (e.clientX - rect.left) * (canvas.clientWidth / (rect.width || 1));
+      var y = (e.clientY - rect.top) * (canvas.clientHeight / (rect.height || 1));
+      var h = self.renderers[arm] && self.renderers[arm].hit(x, y);
+      if (!h) { tip.classList.remove("on"); return; }
+      var kmh = Math.round(h.sp * 3.6);
+      var state = h.sp < 0.6 ? "queued" : "moving";
+      tip.innerHTML = "<b>" + (TYPE[h.type] || "Vehicle") + "</b><br><span class=\"muted\">" + kmh + " km/h &middot; " + state + "</span>";
+      tip.style.left = "0px";
+      tip.style.top = "0px";
+      tip.classList.add("on");
+      var bw = canvas.clientWidth, bh = canvas.clientHeight;
+      var tw = tip.offsetWidth, th = tip.offsetHeight;
+      var left = Math.min(Math.max(6, x + 14), Math.max(6, bw - tw - 6));
+      var top = Math.min(Math.max(6, y + 14), Math.max(6, bh - th - 6));
+      tip.style.left = left + "px";
+      tip.style.top = top + "px";
+    });
+    canvas.addEventListener("pointerleave", function () { tip.classList.remove("on"); });
   };
 
   SplitReplay.prototype.onLoaderEvent = function (arm, type, idx) {

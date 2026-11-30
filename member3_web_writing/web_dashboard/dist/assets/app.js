@@ -56,7 +56,28 @@ window.M3 = window.M3 || {};
     });
   }
 
+  function initTheme() {
+    if (!M.theme) return;
+    M.theme.init();
+    var btn = document.getElementById("theme-toggle");
+    function sync() {
+      var dark = M.theme.get() === "dark";
+      if (!btn) return;
+      btn.setAttribute("aria-pressed", dark ? "true" : "false");
+      btn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    }
+    if (btn) btn.addEventListener("click", function () { M.theme.toggle(); });
+    M.theme.onChange(function () {
+      sync();
+      /* canvas colours are read per frame, so repaint whatever is on screen */
+      var v = M.views[ROUTES[current] ? ROUTES[current].view : "landing"];
+      if (v && v.player && v.player.draw) v.player.draw();
+    });
+    sync();
+  }
+
   function init() {
+    initTheme();
     buildScenarioPicker();
     var demo = document.getElementById("demo-badge");
     if (demo) demo.hidden = !M.F.hasDemo();

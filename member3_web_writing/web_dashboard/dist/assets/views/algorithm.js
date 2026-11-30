@@ -34,13 +34,25 @@ window.M3 = window.M3 || {};
           "<h2>Fixed-time vs PPO + EVP</h2>" +
           "<span class=\"hint\" data-role=\"hint\">same route, same demand, paired seeds - " + scen + "</span>" +
         "</div>" +
-        "<div data-role=\"player\"></div>" +
-        "<div class=\"kpis\" data-role=\"kpis\">" + KPI_LIST.map(kpiCard).join("") + "</div>" +
-        "<div class=\"chart-wrap\">" +
-          "<div class=\"section-head\"><h2 style=\"font-size:14px\">Ablation: average wait by arm</h2>" +
-          "<span class=\"hint\">whiskers are 95% CI across seeds</span></div>" +
-          "<div data-role=\"chart\"></div>" +
-        "</div>";
+        "<div class=\"product-card\">" +
+          "<div class=\"card-head\">" +
+            "<div class=\"card-title\">Side-by-side replay</div>" +
+            "<div class=\"card-sub\">hover a vehicle for its speed and state</div>" +
+          "</div>" +
+          "<div data-role=\"player\"></div>" +
+        "</div>" +
+
+        "<div class=\"section-head\" style=\"margin-top:22px\">" +
+          "<h2 style=\"font-size:14px\">Key metrics</h2>" +
+          "<span class=\"hint\">A6 against the A0 baseline, same scenario</span>" +
+        "</div>" +
+        "<div class=\"kpi-grid\" data-role=\"kpis\">" + KPI_LIST.map(kpiCard).join("") + "</div>" +
+
+        "<div class=\"section-head\" style=\"margin-top:22px\">" +
+          "<h2 style=\"font-size:14px\">Ablation: average wait by arm</h2>" +
+          "<span class=\"hint\">whiskers are 95% CI across seeds</span>" +
+        "</div>" +
+        "<div class=\"chart\" data-role=\"chart\"></div>";
 
       var host = root.querySelector("[data-role=player]");
       if (M.SplitReplay) {
