@@ -42,7 +42,7 @@ window.M3 = window.M3 || {};
           "<span class=\"pane-tag\" data-role=\"meta\"></span>" +
         "</div>" +
         "<canvas></canvas>" +
-        "<div class=\"veh-tip\" data-role=\"tip\"></div>" +
+        "<div class=\"reticle\" aria-hidden=\"true\"></div><div class=\"veh-tip\" data-role=\"tip\"></div>" +
       "</div>";
     }).join("");
 
@@ -142,10 +142,12 @@ window.M3 = window.M3 || {};
     var self = this;
     var tip = canvas.parentNode.querySelector("[data-role=tip]");
     if (!tip) return;
+    var ret = canvas.parentNode.querySelector(".reticle");
     canvas.addEventListener("pointermove", function (e) {
       var rect = canvas.getBoundingClientRect();
       var x = (e.clientX - rect.left) * (canvas.clientWidth / (rect.width || 1));
       var y = (e.clientY - rect.top) * (canvas.clientHeight / (rect.height || 1));
+      if (ret) { ret.style.left = x + "px"; ret.style.top = y + "px"; ret.classList.add("on"); }
       var h = self.renderers[arm] && self.renderers[arm].hit(x, y);
       if (!h) { tip.classList.remove("on"); return; }
       var kmh = Math.round(h.sp * 3.6);
@@ -161,7 +163,10 @@ window.M3 = window.M3 || {};
       tip.style.left = left + "px";
       tip.style.top = top + "px";
     });
-    canvas.addEventListener("pointerleave", function () { tip.classList.remove("on"); });
+    canvas.addEventListener("pointerleave", function () {
+      tip.classList.remove("on");
+      if (ret) ret.classList.remove("on");
+    });
   };
 
   SplitReplay.prototype.onLoaderEvent = function (arm, type, idx) {

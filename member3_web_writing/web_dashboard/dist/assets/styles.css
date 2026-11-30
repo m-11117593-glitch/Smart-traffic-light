@@ -543,3 +543,121 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
   .field span { display: none; }
 }
 
+/* ================= tactile widget engine ================= */
+:root {
+  --spotlight: rgba(37, 99, 235, .07);
+  --ring-ink: rgba(37, 99, 235, .85);
+}
+[data-theme="dark"] {
+  --spotlight: rgba(96, 165, 250, .13);
+  --ring-ink: rgba(96, 165, 250, .9);
+}
+.widget { --mx: 50%; --my: 50%; --rx: 0deg; --ry: 0deg; --lift: 0px; position: relative; isolation: isolate; }
+.widget-tilt {
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(var(--lift));
+  transform-style: preserve-3d; will-change: transform;
+}
+.widget-tilt:hover { --lift: -2px; box-shadow: var(--shadow-md); }
+/* soft sheen under the content, above the card background */
+.widget::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(420px circle at var(--mx) var(--my), var(--spotlight), transparent 70%);
+  opacity: 0; transition: opacity .3s ease;
+}
+.widget:hover::before { opacity: 1; }
+/* crisp 1px lit border that follows the cursor */
+.widget::after {
+  content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; padding: 1px;
+  pointer-events: none; opacity: 0; transition: opacity .25s ease;
+  background: radial-gradient(180px circle at var(--mx) var(--my), var(--ring-ink), transparent 65%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+          mask-composite: exclude;
+}
+.widget:hover::after { opacity: .9; }
+.widget:not(.widget-tilt) { transition: transform .25s cubic-bezier(.2, .7, .3, 1), box-shadow .25s ease; }
+.widget:not(.widget-tilt):hover { transform: translateY(-2px); }
+
+/* magnetic buttons: JS nudges --tx/--ty, CSS owns the press scale */
+.magnetic {
+  --tx: 0px; --ty: 0px; --sc: 1;
+  transform: translate(var(--tx), var(--ty)) scale(var(--sc));
+  transition: transform .18s cubic-bezier(.2, .7, .3, 1), box-shadow .18s ease, border-color .18s ease, background-color .18s ease;
+}
+.magnetic:active { --sc: .97; }
+
+/* sliding pill for segmented controls */
+.seg { position: relative; gap: 0; }
+.seg .seg-pill {
+  position: absolute; top: 3px; bottom: 3px; left: 3px;
+  width: calc((100% - 6px) / var(--n, 3)); border-radius: 6px; pointer-events: none;
+  background: var(--surface); box-shadow: 0 1px 2px rgba(15, 23, 42, .10);
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: transform .34s cubic-bezier(.2, .8, .25, 1);
+}
+[data-theme="dark"] .seg .seg-pill { background: var(--surface-3); box-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+.seg button { position: relative; z-index: 1; flex: 1 1 0; background: transparent; }
+.seg button.on { background: transparent; box-shadow: none; }
+
+/* ambient telemetry wave along the bottom of a metric card */
+.ambient {
+  position: absolute; left: 1px; right: 1px; bottom: 1px; height: 26px; overflow: hidden;
+  border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px);
+  pointer-events: none; color: var(--brand); opacity: .55; z-index: 0;
+}
+.ambient svg { width: 200%; height: 100%; display: block; animation: ambientDrift 11s linear infinite; }
+.ambient path { fill: none; stroke: currentColor; stroke-width: 1.1; stroke-opacity: .3; }
+.widget:hover .ambient { opacity: 1; }
+.widget:hover .ambient path { stroke-opacity: .55; }
+.widget:hover .ambient svg { animation-duration: 3.8s; }
+@keyframes ambientDrift { to { transform: translateX(-50%); } }
+
+/* ---------- pipeline instruments ---------- */
+.pipeline-step { padding-right: 76px; }
+.pipe-viz {
+  position: absolute; right: 14px; top: 50%; width: 46px; height: 46px;
+  transform: translateY(-50%); color: var(--brand); opacity: .85; pointer-events: none;
+}
+.pipe-viz svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.pipe-viz .arc { fill: none; stroke: currentColor; stroke-width: 1; }
+.pipe-viz .sweep { transform-origin: 23px 23px; animation: vizsweep 3.6s linear infinite; }
+@keyframes vizsweep { to { transform: rotate(360deg); } }
+.pipeline-step:hover .pipe-viz .sweep, .pipeline-step.is-active .pipe-viz .sweep { animation-duration: 1.1s; }
+.pipeline-step:hover .pipe-viz { opacity: 1; }
+.pipe-viz .ping { animation: pingfade 2.4s ease-out infinite; transform-origin: 23px 23px; }
+@keyframes pingfade { 0% { opacity: .9; transform: scale(.6); } 70% { opacity: 0; transform: scale(1.25); } 100% { opacity: 0; } }
+
+.pipe-viz .ring { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-dasharray: 3 4; opacity: .55; }
+.pipe-viz .shell { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.pipe-viz .core { fill: currentColor; opacity: .18; }
+.pipe-viz .breathe { transform-origin: 23px 23px; animation: breathe 3.6s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: scale(1); opacity: .8; } 50% { transform: scale(1.06); opacity: 1; } }
+.pipeline-step:hover .pipe-viz .ring { animation: spin 2.4s linear infinite; }
+.pipeline-step:hover .pipe-viz .shell { stroke-width: 1.8; }
+
+.pipe-viz .arm { stroke: currentColor; stroke-width: 2; stroke-linecap: round; opacity: .55; transition: opacity .2s ease, stroke .2s ease; }
+.pipe-viz .node { fill: currentColor; opacity: .55; }
+.pipe-viz .ripple { fill: none; stroke: currentColor; stroke-width: 1; opacity: 0; transform-origin: 23px 23px; }
+.pipeline-step:hover .pipe-viz .ripple { animation: signalwave 1.1s ease-out infinite; }
+@keyframes signalwave { 0% { opacity: .8; transform: scale(.25); } 100% { opacity: 0; transform: scale(1); } }
+.pipeline-step:hover .pipe-viz .arm { opacity: 1; }
+
+/* ---------- chart focus ---------- */
+.chart g[data-tip] { transition: opacity .2s ease; }
+.chart svg.dimmed g[data-tip] { opacity: .45; }
+.chart svg.dimmed g[data-tip].hot { opacity: 1; }
+.chart g[data-tip].hot .bar { filter: drop-shadow(0 10px 16px rgba(37, 99, 235, .3)); }
+[data-theme="dark"] .chart g[data-tip].hot .bar { filter: drop-shadow(0 10px 16px rgba(0, 0, 0, .55)); }
+
+/* ---------- canvas sensor reticle ---------- */
+.stat, .kpi, .pane { position: relative; }
+.reticle {
+  position: absolute; left: 0; top: 0; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%;
+  border: 1px solid var(--brand); z-index: 2; pointer-events: none;
+  background: radial-gradient(circle, rgba(37, 99, 235, .12), transparent 62%);
+  opacity: 0; transform: scale(.92); transition: opacity .18s ease, transform .18s ease;
+}
+.reticle.on { opacity: .95; transform: scale(1); }
+[data-theme="dark"] .reticle { background: radial-gradient(circle, rgba(96, 165, 250, .16), transparent 62%); }
+.veh-tip { transition: left .09s linear, top .09s linear, opacity .16s ease; }

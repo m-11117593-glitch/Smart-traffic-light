@@ -110,7 +110,28 @@ window.M3 = window.M3 || {};
       ctx.restore();
 
       /* fade the grid out towards the left so the headline stays readable */
-      var mask = ctx.createLinearGradient(0, 0, w, 0);
+      /* cursor sensor field: a soft radar glow with two slow sweep rings */
+    if (mouse.seen) {
+      var sx = (mouse.x * 0.5 + 0.5) * w;
+      var sy = (mouse.y * 0.5 + 0.5) * h;
+      var rad = Math.max(150, w * 0.24);
+      var gp = ctx.createRadialGradient(sx, sy, 0, sx, sy, rad);
+      gp.addColorStop(0, hexFade(c.pulse, 0.16));
+      gp.addColorStop(0.6, hexFade(c.pulse, 0.05));
+      gp.addColorStop(1, hexFade(c.pulse, 0));
+      ctx.fillStyle = gp;
+      ctx.fillRect(sx - rad, sy - rad, rad * 2, rad * 2);
+      var ph = (performance.now() % 2800) / 2800;
+      for (var k = 0; k < 2; k++) {
+        var pk = (ph + k * 0.5) % 1;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 16 + pk * Math.min(w, 420) * 0.55, 0, Math.PI * 2);
+        ctx.strokeStyle = hexFade(c.pulse, 0.24 * (1 - pk));
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+    var mask = ctx.createLinearGradient(0, 0, w, 0);
       mask.addColorStop(0, c.surface);
       mask.addColorStop(0.46, hexFade(c.surface, 0.78));
       mask.addColorStop(0.74, hexFade(c.surface, 0.28));
@@ -133,6 +154,7 @@ window.M3 = window.M3 || {};
       var r = canvas.getBoundingClientRect();
       mouse.tx = ((e.clientX - r.left) / r.width - 0.5) * 2;
       mouse.ty = ((e.clientY - r.top) / r.height - 0.5) * 2;
+      mouse.seen = true;
     }
 
     fit();

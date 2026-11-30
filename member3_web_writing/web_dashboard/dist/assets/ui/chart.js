@@ -102,8 +102,17 @@ window.M3 = window.M3 || {};
 
     var tip = host.querySelector(".chart-tip");
     var svgEl = host.querySelector("svg");
+    var hotEl = null;
+    var setHot = function (g) {
+      if (hotEl === g) return;
+      if (hotEl) hotEl.classList.remove("hot");
+      hotEl = g;
+      if (g) g.classList.add("hot");
+      if (svgEl) svgEl.classList.toggle("dimmed", !!g);
+    };
     var move = function (e) {
       var g = e.target.closest ? e.target.closest("g[data-tip]") : null;
+      setHot(g);
       if (!g) { tip.classList.remove("on"); return; }
       var r = host.getBoundingClientRect();
       tip.innerHTML = g.getAttribute("data-tip");
@@ -115,7 +124,7 @@ window.M3 = window.M3 || {};
     };
     if (svgEl) {
       svgEl.addEventListener("pointermove", move);
-      svgEl.addEventListener("pointerleave", function () { tip.classList.remove("on"); });
+      svgEl.addEventListener("pointerleave", function () { tip.classList.remove("on"); setHot(null); });
     }
   };
 })(window.M3);

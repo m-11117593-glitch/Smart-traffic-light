@@ -11,6 +11,9 @@ window.M3 = window.M3 || {};
     { id: "co2_g_per_veh_km", dec: 0 }
   ];
 
+  /* decorative, aria-hidden wave: texture, not a data series */
+  var AMBIENT = '<svg class="ambient" aria-hidden="true" viewBox="0 0 200 26" preserveAspectRatio="none"><path d="M0 17 Q10 8 20 17 T40 17 T60 17 T80 17 T100 17 T120 17 T140 17 T160 17 T180 17 T200 17"/><path d="M0 17 Q10 8 20 17 T40 17 T60 17 T80 17 T100 17 T120 17 T140 17 T160 17 T180 17 T200 17" transform="translate(200 0)"/></svg>';
+
   function kpiCard(k) {
     var rec = M.F.record("A6_ppo_evp", k.id);
     var base = M.F.record("A0_fixed", k.id);
@@ -23,6 +26,7 @@ window.M3 = window.M3 || {};
       "<div class=\"kpi-label\">" + M.F.label(k.id) + "</div>" +
       "<div class=\"kpi-row\">" + valHTML + M.F.deltaHTML(d) + "</div>" +
       "<div class=\"kpi-base\">A0 " + (base && base.value !== null ? M.F.num(base.value, k.dec) : "\u2014") + " " + unit + "</div>" +
+      AMBIENT +
     "</article>";
   }
 

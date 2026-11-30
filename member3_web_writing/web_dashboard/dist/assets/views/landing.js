@@ -3,12 +3,16 @@ window.M3 = window.M3 || {};
   "use strict";
   M.views = M.views || {};
 
+  /* decorative, aria-hidden wave: texture, not a data series */
+  var AMBIENT = '<svg class="ambient" aria-hidden="true" viewBox="0 0 200 26" preserveAspectRatio="none"><path d="M0 17 Q10 8 20 17 T40 17 T60 17 T80 17 T100 17 T120 17 T140 17 T160 17 T180 17 T200 17"/><path d="M0 17 Q10 8 20 17 T40 17 T60 17 T80 17 T100 17 T120 17 T140 17 T160 17 T180 17 T200 17" transform="translate(200 0)"/></svg>';
+
   function statCard(o) {
     return "<article class=\"stat\">" +
       "<div class=\"stat-label\">" + o.label + "</div>" +
       "<div class=\"stat-value\"><span data-count=\"" + o.id + "\">&#8212;</span>" +
         (o.unit ? "<span class=\"unit\">" + o.unit + "</span>" : "") + "</div>" +
       "<div class=\"stat-foot\">" + o.foot + "</div>" +
+      AMBIENT +
     "</article>";
   }
 
@@ -20,6 +24,29 @@ window.M3 = window.M3 || {};
 
   /* Three stages, built as real buttons so click, Enter and Space all work
      the same way and the browser keeps focus handling sane. */
+  var VIZ = [
+    '<div class="pipe-viz viz-sense" aria-hidden="true"><svg viewBox="0 0 46 46">' +
+      '<circle class="arc" cx="23" cy="23" r="7"/>' +
+      '<circle class="arc" cx="23" cy="23" r="13" opacity=".7"/>' +
+      '<circle class="arc" cx="23" cy="23" r="19" opacity=".45"/>' +
+      '<circle class="ping" cx="23" cy="23" r="19" fill="none" stroke="currentColor" stroke-width="1"/>' +
+      '<g class="sweep"><path d="M23 23 L23 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".9"/></g>' +
+      '<circle cx="23" cy="23" r="2" fill="currentColor"/></svg></div>',
+    '<div class="pipe-viz viz-shield" aria-hidden="true"><svg viewBox="0 0 46 46">' +
+      '<path class="shell" d="M23 6 L37 12 V23 C37 31 30 37 23 40 C16 37 9 31 9 23 V12 Z"/>' +
+      '<circle class="ring" cx="23" cy="23" r="10"/>' +
+      '<g class="breathe"><path d="M17 23 l4 4 l8 -9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>' +
+    '</svg></div>',
+    '<div class="pipe-viz viz-signal" aria-hidden="true"><svg viewBox="0 0 46 46">' +
+      '<circle class="ripple" cx="23" cy="23" r="18"/>' +
+      '<line class="arm" x1="6" y1="23" x2="16" y2="23"/><line class="arm" x1="30" y1="23" x2="40" y2="23"/>' +
+      '<line class="arm" x1="23" y1="6" x2="23" y2="16"/><line class="arm" x1="23" y1="30" x2="23" y2="40"/>' +
+      '<rect x="19" y="19" width="8" height="8" rx="2" fill="currentColor" opacity=".85"/>' +
+      '<circle class="node" cx="23" cy="6" r="1.7"/><circle class="node" cx="23" cy="40" r="1.7"/>' +
+      '<circle class="node" cx="6" cy="23" r="1.7"/><circle class="node" cx="40" cy="23" r="1.7"/>' +
+    '</svg></div>'
+  ];
+
   function pipelineHTML() {
     var nodes = [
       { n: 1, t: "Sense", s: "lane counts, queues" },
@@ -33,7 +60,7 @@ window.M3 = window.M3 || {};
         "\" aria-pressed=\"false\" aria-label=\"Stage " + n.n + ": " + n.t + "\">" +
           "<span class=\"pipe-head\"><span class=\"pipe-num\">" + n.n + "</span>" +
           "<span class=\"pipe-title\">" + n.t + "</span></span>" +
-          "<span class=\"pipe-sub\">" + n.s + "</span>" +
+          "<span class=\"pipe-sub\">" + n.s + "</span>" + VIZ[i] +
         "</div></li>"
       );
       if (i < nodes.length - 1) parts.push("<li class=\"pipe-arrow\" aria-hidden=\"true\"></li>");

@@ -32,7 +32,7 @@ window.M3 = window.M3 || {};
     el.classList.add("view-enter");
     if (v && v.mount) v.mount(el);
       /* DOM is fresh: wire spotlight and tilt after the view has built it */
-      if (M.motion) M.motion.bindWidgets(el);
+      if (M.motion) { M.motion.upgrade(el); M.motion.enter(el); }
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
