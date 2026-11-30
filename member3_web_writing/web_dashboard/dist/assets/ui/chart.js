@@ -4,8 +4,12 @@ window.M3 = window.M3 || {};
   var W = 760, H = 306, PADL = 56, PADR = 16, PADT = 28, PADB = 46;
   /* Bars point at CSS variables so a theme switch needs no re-render. */
   var COLORS = {
+    A1_actuated: "var(--bar-a1)",
+    A3_ppo_only: "var(--bar-a3)",
     A0_fixed: "var(--bar-a0)",
     A2_maxpressure: "var(--bar-a2)",
+    A4_fixed_evp: "var(--bar-a4)",
+    A5_maxpressure_evp: "var(--bar-a5)",
     A6_ppo_evp: "var(--bar-a6)"
   };
   var NEUTRAL = "var(--bar-n)";

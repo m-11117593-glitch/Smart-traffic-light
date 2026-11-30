@@ -51,7 +51,11 @@
 
   /* chart bars */
   --bar-a0: #F43F5E;
+  --bar-a1: #0D9488;
   --bar-a2: #F59E0B;
+  --bar-a3: #7C3AED;
+  --bar-a4: #B45309;
+  --bar-a5: #475569;
   --bar-a6: #2563EB;
   --bar-n: #CBD5E1;
 
@@ -104,7 +108,11 @@
   --map-ink: #CBD5E1;
 
   --bar-a0: #FB7185;
+  --bar-a1: #2DD4BF;
   --bar-a2: #FBBF24;
+  --bar-a3: #A78BFA;
+  --bar-a4: #F59E0B;
+  --bar-a5: #94A3B8;
   --bar-a6: #60A5FA;
   --bar-n: #334155;
 }
@@ -665,3 +673,18 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
 .pipe-track:hover .pipe-arrow::before { animation-duration: .55s; }
 .pipe-track.is-pulsing .pipe-arrow::before { animation-duration: .4s; }
 .chart-tip { transition: left .09s linear, top .09s linear, opacity .16s ease; }
+/* ---------- arm vs arm picker ---------- */
+.cmp { display: flex; align-items: center; gap: 6px; }
+.cmp select {
+  font: inherit; font-size: 11.5px; font-weight: 550; padding: 5px 7px; max-width: 172px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  cursor: pointer; transition: border-color .18s ease, box-shadow .18s ease;
+}
+.cmp select:hover { border-color: var(--slate); }
+.cmp select:focus-visible { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); }
+.cmp select option:disabled { color: var(--muted); }
+.cmp-vs { font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.cmp-note { padding: 0 2px 10px; }
+@media (max-width: 620px) {
+  .cmp select { max-width: 128px; font-size: 11px; }
+}

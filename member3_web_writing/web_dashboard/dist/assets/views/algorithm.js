@@ -35,14 +35,19 @@ window.M3 = window.M3 || {};
       var scen = M.F.scenarioLabel(M.F.state.scenario);
       root.innerHTML =
         "<div class=\"section-head\" style=\"margin-top:0\">" +
-          "<h2>Fixed-time vs PPO + EVP</h2>" +
+          "<h2>Arm vs arm comparison</h2>" +
           "<span class=\"hint\" data-role=\"hint\">same route, same demand, paired seeds - " + scen + "</span>" +
         "</div>" +
         "<div class=\"product-card\">" +
           "<div class=\"card-head\">" +
             "<div class=\"card-title\">Side-by-side replay</div>" +
-            "<div class=\"card-sub\">hover a vehicle for its speed and state</div>" +
+            "<div class=\"cmp\" data-role=\"cmp\">" +
+              "<select data-role=\"arm-a\" aria-label=\"Left side arm\"></select>" +
+              "<span class=\"cmp-vs\">vs</span>" +
+              "<select data-role=\"arm-b\" aria-label=\"Right side arm\"></select>" +
+            "</div>" +
           "</div>" +
+          "<div class=\"card-sub cmp-note\">pick any two arms - hover a vehicle for its speed and state</div>" +
           "<div data-role=\"player\"></div>" +
         "</div>" +
 
@@ -58,15 +63,71 @@ window.M3 = window.M3 || {};
         "</div>" +
         "<div class=\"chart\" data-role=\"chart\"></div>";
 
-      var host = root.querySelector("[data-role=player]");
-      if (M.SplitReplay) {
-        this.player = new M.SplitReplay(host, { arms: ["A0_fixed", "A6_ppo_evp"] });
-      } else {
-        host.innerHTML = "<div class=\"empty\">Replay player not loaded.</div>";
-      }
+      this.playerHost = root.querySelector("[data-role=player]");
+      this.renderCompare(root);
+      this.mountPlayer();
       this.chartHost = root.querySelector("[data-role=chart]");
       M.chart.ablation(this.chartHost, "avg_wait_s");
       M.reveal(root.querySelectorAll(".kpi"), { stagger: .05 });
+    },
+
+
+    /* the two compared arms; any arm the replay data covers can be picked */
+    pick: { a: "A0_fixed", b: "A6_ppo_evp" },
+
+    optionsFor: function (arms, sel) {
+      var html = "";
+      for (var i = 0; i < arms.length; i++) {
+        var id = arms[i].id;
+        var has = !!(M.REPLAY_FILES && M.REPLAY_FILES.arms && M.REPLAY_FILES.arms[id]);
+        html += "<option value=\"" + id + "\"" + (id === sel ? " selected" : "") + (has ? "" : " disabled") +
+          ">" + id + " - " + arms[i].label + (has ? "" : " (no replay yet)") + "</option>";
+      }
+      return html;
+    },
+
+    renderCompare: function (root) {
+      var self = this;
+      var arms = M.F.arms();
+      var aSel = root.querySelector("[data-role=arm-a]");
+      var bSel = root.querySelector("[data-role=arm-b]");
+      if (!aSel || !bSel) return;
+      aSel.innerHTML = this.optionsFor(arms, this.pick.a);
+      bSel.innerHTML = this.optionsFor(arms, this.pick.b);
+      aSel.value = this.pick.a;
+      bSel.value = this.pick.b;
+      aSel.addEventListener("change", function () {
+        /* picking the arm already on the right swaps the two sides instead */
+        if (aSel.value === self.pick.b) self.pick.b = self.pick.a;
+        self.pick.a = aSel.value;
+        self.applyPick(root);
+      });
+      bSel.addEventListener("change", function () {
+        if (bSel.value === self.pick.a) self.pick.a = self.pick.b;
+        self.pick.b = bSel.value;
+        self.applyPick(root);
+      });
+    },
+
+    applyPick: function (root) {
+      var aSel = root.querySelector("[data-role=arm-a]");
+      var bSel = root.querySelector("[data-role=arm-b]");
+      if (aSel) aSel.value = this.pick.a;
+      if (bSel) bSel.value = this.pick.b;
+      this.mountPlayer();
+    },
+
+    mountPlayer: function () {
+      var host = this.playerHost;
+      if (!host) return;
+      if (this.player) { this.player.destroy(); this.player = null; }
+      host.innerHTML = "";
+      if (!M.SplitReplay) {
+        host.innerHTML = "<div class=\"empty\">Replay player not loaded.</div>";
+        return;
+      }
+      this.player = new M.SplitReplay(host, { arms: [this.pick.a, this.pick.b] });
+      if (M.motion) M.motion.upgrade(host);
     },
 
     refresh: function (root) {

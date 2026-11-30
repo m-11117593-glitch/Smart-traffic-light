@@ -11,7 +11,7 @@ window.M3 = window.M3 || {};
     for (var i = 0; i < arms.length; i++) if (arms[i].id === id) return arms[i].label;
     return id;
   }
-  var TINT = { A0_fixed: "var(--bar-a0)", A2_maxpressure: "var(--bar-a2)", A6_ppo_evp: "var(--bar-a6)" };
+  var TINT = { A0_fixed: "var(--bar-a0)", A1_actuated: "var(--bar-a1)", A2_maxpressure: "var(--bar-a2)", A3_ppo_only: "var(--bar-a3)", A4_fixed_evp: "var(--bar-a4)", A5_maxpressure_evp: "var(--bar-a5)", A6_ppo_evp: "var(--bar-a6)" };
   var TYPE = { 0: "Car", 1: "Bus", 2: "Ambulance" };
 
   function SplitReplay(host, opts) {
