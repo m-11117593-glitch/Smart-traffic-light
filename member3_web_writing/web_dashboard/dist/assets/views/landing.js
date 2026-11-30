@@ -18,30 +18,27 @@ window.M3 = window.M3 || {};
     "Signal - the cabinet executes the checked phase and writes an audit entry. If the check fails, the fallback controller runs."
   ];
 
-  function pipelineSVG() {
+  /* Three stages, built as real buttons so click, Enter and Space all work
+     the same way and the browser keeps focus handling sane. */
+  function pipelineHTML() {
     var nodes = [
-      { x: 8, t: "Sense", s: "lane counts, queues" },
-      { x: 262, t: "Shield", s: "yellow, green, EVP" },
-      { x: 516, t: "Signal", s: "phase out, audit" }
+      { n: 1, t: "Sense", s: "lane counts, queues" },
+      { n: 2, t: "Shield", s: "yellow, green, EVP" },
+      { n: 3, t: "Signal", s: "phase out, audit" }
     ];
-    var parts = [];
-    parts.push("<svg viewBox=\"0 0 700 118\" role=\"img\" aria-label=\"Sense to Shield to Signal pipeline\">");
-    parts.push("<path class=\"pipe-link\" d=\"M162 62 H258\"/>");
-    parts.push("<path class=\"pipe-flow\" d=\"M162 62 H258\"/>");
-    parts.push("<path class=\"pipe-link\" d=\"M416 62 H512\"/>");
-    parts.push("<path class=\"pipe-flow\" d=\"M416 62 H512\" style=\"animation-delay:.5s\"/>");
+    var parts = ["<div class=\"pipeline\"><ol class=\"pipe-track\" data-role=\"pipe-track\">"];
     nodes.forEach(function (n, i) {
-      parts.push("<g class=\"pipe-node\" data-step=\"" + i + "\" tabindex=\"0\" role=\"button\" aria-label=\"Stage " + (i + 1) + ": " + n.t + "\">");
-      parts.push("<rect x=\"" + n.x + "\" y=\"26\" width=\"154\" height=\"74\" rx=\"12\"/>");
-      parts.push("<g class=\"num\" transform=\"translate(" + (n.x + 22) + ",47)\">");
-      parts.push("<circle r=\"9\" cx=\"0\" cy=\"0\"/>");
-      parts.push("<text x=\"0\" y=\"3.4\" text-anchor=\"middle\" style=\"font-size:9.5px;font-weight:700\">" + (i + 1) + "</text>");
-      parts.push("</g>");
-      parts.push("<text x=\"" + (n.x + 38) + "\" y=\"51\">" + n.t + "</text>");
-      parts.push("<text class=\"sub\" x=\"" + (n.x + 16) + "\" y=\"82\">" + n.s + "</text>");
-      parts.push("</g>");
+      parts.push(
+        "<li class=\"pipe-cell\"><div class=\"pipeline-step\" role=\"button\" tabindex=\"0\" data-step=\"" + i +
+        "\" aria-pressed=\"false\" aria-label=\"Stage " + n.n + ": " + n.t + "\">" +
+          "<span class=\"pipe-head\"><span class=\"pipe-num\">" + n.n + "</span>" +
+          "<span class=\"pipe-title\">" + n.t + "</span></span>" +
+          "<span class=\"pipe-sub\">" + n.s + "</span>" +
+        "</div></li>"
+      );
+      if (i < nodes.length - 1) parts.push("<li class=\"pipe-arrow\" aria-hidden=\"true\"></li>");
     });
-    parts.push("</svg>");
+    parts.push("</ol><p class=\"pipe-detail\" data-role=\"pipe-detail\" aria-live=\"polite\"></p></div>");
     return parts.join("");
   }
 
@@ -85,7 +82,7 @@ window.M3 = window.M3 || {};
 
         "<section class=\"section\" id=\"method\">" +
           "<div class=\"section-head\"><h2>The pipeline</h2><span class=\"hint\">one decision every 5 s per junction</span></div>" +
-          "<div class=\"pipeline\">" + pipelineSVG() + "<div class=\"pipe-detail\" data-role=\"pipe-detail\"></div></div>" +
+            pipelineHTML() +
         "</section>" +
 
         "<section class=\"section grid-2\">" +
@@ -115,23 +112,38 @@ window.M3 = window.M3 || {};
         if (m) m.scrollIntoView({ behavior: "smooth", block: "start" });
       });
 
-      /* pipeline: hover is CSS, click pins a stage and explains it */
-      var nodes = root.querySelectorAll(".pipe-node");
+      /* pipeline: click or Enter/Space pins a stage, rewrites the caption and
+         sweeps a highlight down the connectors */
+      var cards = root.querySelectorAll(".pipeline-step");
+      var track = root.querySelector("[data-role=pipe-track]");
       var detail = root.querySelector("[data-role=pipe-detail]");
-      function pick(i) {
-        Array.prototype.forEach.call(nodes, function (n, k) {
-          n.classList.toggle("is-active", k === i);
-          n.setAttribute("aria-pressed", k === i ? "true" : "false");
+      var pulseTimer = 0;
+
+      function pick(i, pulse) {
+        Array.prototype.forEach.call(cards, function (n, k) {
+          var on = k === i;
+          n.classList.toggle("is-active", on);
+          n.setAttribute("aria-pressed", on ? "true" : "false");
         });
         if (detail) detail.textContent = STEPS[i] || "";
+        if (!pulse || !track) return;
+        track.classList.remove("is-pulsing");
+        void track.offsetWidth;
+        track.classList.add("is-pulsing");
+        window.clearTimeout(pulseTimer);
+        pulseTimer = window.setTimeout(function () { track.classList.remove("is-pulsing"); }, 900);
       }
-      Array.prototype.forEach.call(nodes, function (n, i) {
-        n.addEventListener("click", function () { pick(i); });
+
+      Array.prototype.forEach.call(cards, function (n, i) {
+        n.addEventListener("click", function () { pick(i, true); });
         n.addEventListener("keydown", function (e) {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(i); }
+          if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+            e.preventDefault();
+            pick(i, true);
+          }
         });
       });
-      pick(0);
+      pick(0, false);
 
       M.countUp(root.querySelector("[data-count=s1]"), dWait ? dWait.value_pct : null, 1);
       M.countUp(root.querySelector("[data-count=s2]"), dAmb ? dAmb.value_pct : null, 1);

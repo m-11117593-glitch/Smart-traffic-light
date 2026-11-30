@@ -9,7 +9,8 @@ window.M3 = window.M3 || {};
     var w = 0, h = 0, cx = 0, cy = 0;
     var mouse = { x: 0, y: 0, tx: 0, ty: 0 };
     var pulses = [];
-    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    /* motion is always on: the animation must show in every browser, not just here */
+  var reduce = false;
     var raf = null;
     var t0 = performance.now();
     var FALLBACK = {

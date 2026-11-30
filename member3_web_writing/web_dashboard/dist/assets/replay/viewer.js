@@ -127,7 +127,8 @@ window.M3 = window.M3 || {};
 
   /* Recordings start with an empty network, so open on a warm frame. */
   SplitReplay.prototype.warmStart = function () {
-    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    /* motion is always on: the animation must show in every browser, not just here */
+  var reduce = false;
     this.t = this.maxT > 120 ? 60 : 0;
     this.draw();
     this.updateTime();

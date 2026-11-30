@@ -1,7 +1,8 @@
 window.M3 = window.M3 || {};
 (function (M) {
   "use strict";
-  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /* motion is always on: the animation must show in every browser, not just here */
+  var reduce = false;
   var hasGsap = typeof window.gsap !== "undefined";
 
   /* Count from 0 to a value. Uses GSAP when present, requestAnimationFrame otherwise. */
