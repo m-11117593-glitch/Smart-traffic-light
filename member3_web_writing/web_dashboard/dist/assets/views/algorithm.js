@@ -80,7 +80,7 @@ window.M3 = window.M3 || {};
       for (var i = 0; i < arms.length; i++) {
         var id = arms[i].id;
         var has = !!(M.REPLAY_FILES && M.REPLAY_FILES.arms && M.REPLAY_FILES.arms[id]);
-        html += "<option value=\"" + id + "\"" + (id === sel ? " selected" : "") + (has ? "" : " disabled") +
+        html += "<option value=\"" + id + "\"" + (id === sel ? " selected" : "") +
           ">" + id + " - " + arms[i].label + (has ? "" : " (no replay yet)") + "</option>";
       }
       return html;

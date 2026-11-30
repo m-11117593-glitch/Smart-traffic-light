@@ -73,14 +73,16 @@ window.M3 = window.M3 || {};
     var metas = this.host.querySelectorAll("[data-role=meta]");
     var seedBits = [];
 
+    this.live = [];
     this.arms.forEach(function (arm, i) {
       var loader = new M.Replay.Loader(arm);
       self.loaders[arm] = loader;
-      self.renderers[arm] = new M.Renderer(canvases[i], {});
-      self.renderers[arm].armId = arm;
-      self.bindTip(arm, canvases[i]);
       var meta = loader.meta;
       if (meta) {
+        self.live.push(arm);
+        self.renderers[arm] = new M.Renderer(canvases[i], {});
+        self.renderers[arm].armId = arm;
+        self.bindTip(arm, canvases[i]);
         metas[i].textContent = "seed " + meta.seed + " | " + meta.frames + " s";
         if (meta.median_seed_of && meta.median_seed_of.length) {
           seedBits.push(arm + ": median of " + meta.median_seed_of.length + " test seeds (seed " + meta.seed + ")");
@@ -88,14 +90,22 @@ window.M3 = window.M3 || {};
         if (meta.status !== "live") metas[i].textContent += " | demo";
       } else {
         metas[i].textContent = "no replay";
+        var paneEl = canvases[i].parentNode;
+        if (paneEl) {
+          paneEl.classList.add("pane-missing");
+          var note = document.createElement("div");
+          note.className = "pane-empty";
+          note.innerHTML = "<b>No replay frames for " + arm + "</b><span>This arm has no exported run yet. It starts playing as soon as the chunk files land.</span>";
+          paneEl.appendChild(note);
+        }
       }
       loader.on(function (type, idx) { self.onLoaderEvent(arm, type, idx); });
     });
 
     this.seedEl.textContent = seedBits.length ? seedBits.join("  ·  ") + "  ·  SIMULATION" : "SIMULATION - recorded replay";
-    this.maxT = Math.max(0, Math.min.apply(null, this.arms.map(function (a) {
+    this.maxT = this.live.length ? Math.min.apply(null, this.live.map(function (a) {
       var m = self.loaders[a].meta; return m ? m.frames - 1 : 0;
-    })));
+    })) : 0;
     this.scrub.max = this.maxT;
 
     this.playBtn.addEventListener("click", function () { self.toggle(); });
@@ -115,8 +125,9 @@ window.M3 = window.M3 || {};
     window.addEventListener("resize", this.onResize);
 
     var n = 0;
-    var total = this.arms.length;
-    this.arms.forEach(function (arm) {
+    var total = this.live.length;
+    if (!total) { this.updateTime(); return; }
+    this.live.forEach(function (arm) {
       self.loaders[arm].ensure(0, function () {
         n++;
         if (n >= total) { self.warmStart(); }
@@ -180,7 +191,7 @@ window.M3 = window.M3 || {};
 
   SplitReplay.prototype.readyAt = function (t) {
     var self = this;
-    return this.arms.every(function (a) { return self.loaders[a].isReady(t); });
+    return this.live.length ? this.live.every(function (a) { return self.loaders[a].isReady(t); }) : false;
   };
 
   /* Playback position is safe only when both arms have the chunk in memory. */
@@ -192,10 +203,10 @@ window.M3 = window.M3 || {};
     if (!this.readyAt(t)) {
       this.pause();
       this.waiting = true;
-      var idxs = this.arms.map(function (a) { return self.loaders[a].chunkOf(t); });
+      var idxs = this.live.map(function (a) { return self.loaders[a].chunkOf(t); });
       this.bufferEl.hidden = false;
       this.bufferText.textContent = "buffering chunk " + (idxs[0] + 1) + " of " + (this.loaders[this.arms[0]].nchunks) + " - playback paused";
-      this.arms.forEach(function (a, i) { self.loaders[a].ensure(idxs[i], null); });
+      this.live.forEach(function (a, i) { self.loaders[a].ensure(idxs[i], null); });
     } else if (keepPlaying) {
       this.resume();
     }
@@ -252,7 +263,7 @@ window.M3 = window.M3 || {};
       }
       self.t = next;
       /* Opportunistically prefetch the next chunk before it is needed. */
-      self.arms.forEach(function (a) {
+      self.live.forEach(function (a) {
         var L = self.loaders[a];
         var ci = L.chunkOf(self.t);
         var within = self.t - ci * L.chunkFrames;
@@ -268,6 +279,7 @@ window.M3 = window.M3 || {};
   SplitReplay.prototype.draw = function () {
     var self = this;
     this.arms.forEach(function (a) {
+      if (!self.renderers[a]) return;
       var fr = self.loaders[a].frameAt(self.t);
       self.renderers[a].draw(fr, { tag: "SIMULATION" });
     });
