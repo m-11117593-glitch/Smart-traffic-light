@@ -115,6 +115,14 @@ window.M3 = window.M3 || {};
       { y: 18, scale: 0.985, opacity: 0 },
       { y: 0, scale: 1, opacity: 1, duration: 0.55, stagger: 0.06, ease: "power3.out",
         overwrite: true, clearProps: "transform,opacity" });
+    /* watchdog: a stalled ticker must never leave a card half faded */
+    window.setTimeout(function () {
+      if (window.gsap) window.gsap.killTweensOf(els);
+      Array.prototype.forEach.call(els, function (el) {
+        el.style.removeProperty("opacity");
+        el.style.removeProperty("transform");
+      });
+    }, 1300);
   }
 
   M.motion = {

@@ -661,3 +661,7 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
 .reticle.on { opacity: .95; transform: scale(1); }
 [data-theme="dark"] .reticle { background: radial-gradient(circle, rgba(96, 165, 250, .16), transparent 62%); }
 .veh-tip { transition: left .09s linear, top .09s linear, opacity .16s ease; }
+/* conduits surge while any stage is pointed at or was just clicked */
+.pipe-track:hover .pipe-arrow::before { animation-duration: .55s; }
+.pipe-track.is-pulsing .pipe-arrow::before { animation-duration: .4s; }
+.chart-tip { transition: left .09s linear, top .09s linear, opacity .16s ease; }
