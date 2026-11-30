@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GreenWave Edge - Adaptive Signal Control</title>
+<meta name="description" content="Retrofit adaptive signal controller with verified-safe ambulance priority. Simulation results.">
+<link rel="stylesheet" href="assets/styles.css?v=4">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="#landing">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M2 21c4-7 8-7 12 0s8 7 12 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M2 14c4-7 8-7 12 0s8 7 12 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".45"/>
+      </svg>
+      <span class="brand-text"><b>GreenWave</b><i>Edge</i></span>
+    </a>
+    <nav class="nav" id="nav">
+      <a class="nav-item" href="#landing" data-route="landing">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15l5-6 4 4 7-9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>Overview</span>
+      </a>
+      <a class="nav-item" href="#algorithm" data-route="algorithm">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M14 17.5h7M17.5 14v7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>Algorithm</span>
+      </a>
+    </nav>
+    <div class="side-foot">
+      <div class="sim-note">All figures are <b>simulated</b> in SUMO.<br>No field data.</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="crumb" id="crumb">Overview</span>
+        <span class="badge badge-sim" title="Every number on this site is a SUMO simulation result">SIMULATION</span>
+        <span class="badge badge-demo" id="demo-badge" hidden>DEMO DATA</span>
+      </div>
+      <div class="topbar-right">
+        <label class="field" id="scenario-field">
+          <span>Scenario</span>
+          <select id="scenario"></select>
+        </label>
+        <span class="clock mono" id="build-clock"></span>
+      </div>
+    </header>
+
+    <main id="view" class="view" aria-live="polite"></main>
+
+    <footer class="foot">
+      <span>GreenWave Edge - WFEO 2027 Challenge 3</span>
+      <span class="mono" id="foot-src"></span>
+    </footer>
+  </div>
+</div>
+
+<script src="assets/vendor/gsap.min.js?v=4"></script>
+<script src="assets/data/numbers.js?v=4"></script>
+<script src="assets/data/geometry.js?v=4"></script>
+<script src="assets/data/replay_files.js?v=4"></script>
+<script src="assets/ui/format.js?v=4"></script>
+<script src="assets/ui/counters.js?v=4"></script>
+<script src="assets/ui/chart.js?v=4"></script>
+<script src="assets/replay/loader.js?v=4"></script>
+<script src="assets/replay/renderer.js?v=4"></script>
+<script src="assets/replay/viewer.js?v=4"></script>
+<script src="assets/views/landing.js?v=4"></script>
+<script src="assets/views/algorithm.js?v=4"></script>
+<script src="assets/app.js?v=4"></script>
+</body>
+</html>

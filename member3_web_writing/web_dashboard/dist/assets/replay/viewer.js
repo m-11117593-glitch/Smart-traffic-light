@@ -1,0 +1,256 @@
+window.M3 = window.M3 || {};
+(function (M) {
+  "use strict";
+  function pad2(n) { return n < 10 ? "0" + n : "" + n; }
+  function mmss(t) {
+    var m = Math.floor(t / 60), s = Math.floor(t % 60);
+    return pad2(m) + ":" + pad2(s);
+  }
+  function armLabel(id) {
+    var arms = M.F.arms();
+    for (var i = 0; i < arms.length; i++) if (arms[i].id === id) return arms[i].label;
+    return id;
+  }
+  var TINT = { A0_fixed: "#FF2A85", A2_maxpressure: "#FF9F1C", A6_ppo_evp: "#00E5FF" };
+
+  function SplitReplay(host, opts) {
+    this.host = host;
+    this.opts = opts || {};
+    this.arms = this.opts.arms || ["A0_fixed", "A6_ppo_evp"];
+    this.loaders = {};
+    this.renderers = {};
+    this.t = 0;
+    this.playing = false;
+    this.speed = 1;
+    this.maxT = 0;
+    this.raf = null;
+    this.last = 0;
+    this.waiting = false;
+    this.alive = true;
+    this.build();
+  }
+
+  SplitReplay.prototype.build = function () {
+    var self = this;
+    var panes = this.arms.map(function (arm) {
+      var tint = TINT[arm] || "#5C6F8C";
+      return "<div class=\"pane\" data-arm=\"" + arm + "\">" +
+        "<div class=\"pane-head\">" +
+          "<div class=\"pane-name\"><i class=\"dot\" style=\"background:" + tint + "\"></i>" +
+            arm + " <span style=\"color:#8FA3C0;font-weight:400\">" + armLabel(arm) + "</span></div>" +
+          "<span class=\"pane-tag\" data-role=\"meta\"></span>" +
+        "</div>" +
+        "<canvas></canvas>" +
+      "</div>";
+    }).join("");
+
+    this.host.innerHTML =
+      "<div class=\"split\">" + panes + "</div>" +
+      "<div class=\"transport\">" +
+        "<button class=\"btn\" data-role=\"play\" aria-label=\"Play or pause\">Play</button>" +
+        "<span class=\"time\" data-role=\"time\">00:00 / 00:00</span>" +
+        "<div class=\"scrub\"><input type=\"range\" min=\"0\" max=\"100\" value=\"0\" step=\"0.25\" data-role=\"scrub\" aria-label=\"Playback position\"></div>" +
+        "<div class=\"seg\" data-role=\"speed\">" +
+          "<button data-speed=\"1\" class=\"on\">1x</button>" +
+          "<button data-speed=\"2\">2x</button>" +
+          "<button data-speed=\"5\">5x</button>" +
+        "</div>" +
+      "</div>" +
+      "<div class=\"buffer\" data-role=\"buffer\" hidden><span class=\"spin\"></span><span data-role=\"buffer-text\"></span></div>" +
+      "<div class=\"hint mono\" data-role=\"seed\" style=\"margin-top:8px;font-size:11px;color:#5C6F8C\"></div>";
+
+    this.playBtn = this.host.querySelector("[data-role=play]");
+    this.timeEl = this.host.querySelector("[data-role=time]");
+    this.scrub = this.host.querySelector("[data-role=scrub]");
+    this.bufferEl = this.host.querySelector("[data-role=buffer]");
+    this.bufferText = this.host.querySelector("[data-role=buffer-text]");
+    this.seedEl = this.host.querySelector("[data-role=seed]");
+    this.speedBox = this.host.querySelector("[data-role=speed]");
+
+    var canvases = this.host.querySelectorAll(".pane canvas");
+    var metas = this.host.querySelectorAll("[data-role=meta]");
+    var seedBits = [];
+
+    this.arms.forEach(function (arm, i) {
+      var loader = new M.Replay.Loader(arm);
+      self.loaders[arm] = loader;
+      self.renderers[arm] = new M.Renderer(canvases[i], {});
+      var meta = loader.meta;
+      if (meta) {
+        metas[i].textContent = "seed " + meta.seed + " | " + meta.frames + " s";
+        if (meta.median_seed_of && meta.median_seed_of.length) {
+          seedBits.push(arm + ": median of " + meta.median_seed_of.length + " test seeds (seed " + meta.seed + ")");
+        }
+        if (meta.status !== "live") metas[i].textContent += " | demo";
+      } else {
+        metas[i].textContent = "no replay";
+      }
+      loader.on(function (type, idx) { self.onLoaderEvent(arm, type, idx); });
+    });
+
+    this.seedEl.textContent = seedBits.length ? seedBits.join("  ·  ") + "  ·  SIMULATION" : "SIMULATION - recorded replay";
+    this.maxT = Math.max(0, Math.min.apply(null, this.arms.map(function (a) {
+      var m = self.loaders[a].meta; return m ? m.frames - 1 : 0;
+    })));
+    this.scrub.max = this.maxT;
+
+    this.playBtn.addEventListener("click", function () { self.toggle(); });
+    this.scrub.addEventListener("input", function () {
+      self.seek(parseFloat(self.scrub.value), false);
+    });
+    this.speedBox.addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-speed]");
+      if (!b) return;
+      self.speed = parseFloat(b.getAttribute("data-speed"));
+      Array.prototype.forEach.call(self.speedBox.children, function (c) { c.classList.toggle("on", c === b); });
+    });
+    this.onResize = function () {
+      Object.keys(self.renderers).forEach(function (k) { self.renderers[k].resize(); });
+      self.draw();
+    };
+    window.addEventListener("resize", this.onResize);
+
+    var n = 0;
+    var total = this.arms.length;
+    this.arms.forEach(function (arm) {
+      self.loaders[arm].ensure(0, function () {
+        n++;
+        if (n >= total) { self.warmStart(); }
+      });
+    });
+    this.updateTime();
+  };
+
+  /* Recordings start with an empty network, so open on a warm frame. */
+  SplitReplay.prototype.warmStart = function () {
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.t = this.maxT > 120 ? 60 : 0;
+    this.draw();
+    this.updateTime();
+    if (!reduce && this.opts.autoplay !== false) this.resume();
+  };
+
+  SplitReplay.prototype.onLoaderEvent = function (arm, type, idx) {
+    if (type === "error") {
+      this.bufferText.textContent = "chunk " + idx + " failed to load for " + arm;
+      return;
+    }
+    if (this.waiting && this.readyAt(this.t)) this.resume();
+    this.draw();
+  };
+
+  SplitReplay.prototype.readyAt = function (t) {
+    var self = this;
+    return this.arms.every(function (a) { return self.loaders[a].isReady(t); });
+  };
+
+  /* Playback position is safe only when both arms have the chunk in memory. */
+  SplitReplay.prototype.seek = function (t, keepPlaying) {
+    var self = this;
+    if (t < 0) t = 0;
+    if (t > this.maxT) t = this.maxT;
+    this.t = t;
+    if (!this.readyAt(t)) {
+      this.pause();
+      this.waiting = true;
+      var idxs = this.arms.map(function (a) { return self.loaders[a].chunkOf(t); });
+      this.bufferEl.hidden = false;
+      this.bufferText.textContent = "buffering chunk " + (idxs[0] + 1) + " of " + (this.loaders[this.arms[0]].nchunks) + " - playback paused";
+      this.arms.forEach(function (a, i) { self.loaders[a].ensure(idxs[i], null); });
+    } else if (keepPlaying) {
+      this.resume();
+    }
+    this.draw();
+    this.updateTime();
+  };
+
+  SplitReplay.prototype.resume = function () {
+    this.waiting = false;
+    this.bufferEl.hidden = true;
+    if (this.t >= this.maxT) this.t = 0;
+    this.playing = true;
+    this.playBtn.textContent = "Pause";
+    this.tick();
+  };
+
+  SplitReplay.prototype.pause = function () {
+    this.playing = false;
+    this.playBtn.textContent = "Play";
+  };
+
+  SplitReplay.prototype.toggle = function () {
+    if (this.playing) { this.pause(); return; }
+    this.resume();
+  };
+
+  SplitReplay.prototype.tick = function () {
+    var self = this;
+    if (!this.alive) return;
+    if (this.raf) { cancelAnimationFrame(this.raf); this.raf = null; }
+    this.last = 0;
+    function step(ts) {
+      if (!self.alive) return;
+      if (!self.playing) return;
+      if (!self.last) self.last = ts;
+      var dt = Math.min(0.25, (ts - self.last) / 1000);
+      self.last = ts;
+      var next = self.t + dt * self.speed;
+      if (next >= self.maxT) {
+        self.t = self.maxT;
+        self.pause();
+        self.draw();
+        self.updateTime();
+        return;
+      }
+      if (!self.readyAt(next)) {
+        self.t = next;
+        self.pause();
+        self.waiting = true;
+        self.bufferEl.hidden = false;
+        self.bufferText.textContent = "loading next chunk - playback paused";
+        self.arms.forEach(function (a) { self.loaders[a].ensure(self.loaders[a].chunkOf(next), null); });
+        return;
+      }
+      self.t = next;
+      /* Opportunistically prefetch the next chunk before it is needed. */
+      self.arms.forEach(function (a) {
+        var L = self.loaders[a];
+        var ci = L.chunkOf(self.t);
+        var within = self.t - ci * L.chunkFrames;
+        if (within > L.chunkFrames - 45) L.ensure(ci + 1, null);
+      });
+      self.draw();
+      self.updateTime();
+      self.raf = requestAnimationFrame(step);
+    }
+    this.raf = requestAnimationFrame(step);
+  };
+
+  SplitReplay.prototype.draw = function () {
+    var self = this;
+    this.arms.forEach(function (a) {
+      var fr = self.loaders[a].frameAt(self.t);
+      self.renderers[a].draw(fr, { tag: "SIMULATION" });
+    });
+  };
+
+  SplitReplay.prototype.updateTime = function () {
+    this.timeEl.textContent = mmss(this.t) + " / " + mmss(this.maxT);
+    var pct = this.maxT ? (this.t / this.maxT) * 100 : 0;
+    this.scrub.value = this.t;
+    this.scrub.style.setProperty("--progress", pct.toFixed(2) + "%");
+  };
+
+  SplitReplay.prototype.setScenario = function () {
+  };
+
+  SplitReplay.prototype.destroy = function () {
+    this.alive = false;
+    this.pause();
+    if (this.raf) cancelAnimationFrame(this.raf);
+    window.removeEventListener("resize", this.onResize);
+    this.host.innerHTML = "";
+  };
+
+  M.SplitReplay = SplitReplay;
+})(window.M3);
