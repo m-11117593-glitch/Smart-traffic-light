@@ -201,6 +201,32 @@ def nms(boxes):
     return keep
 
 
+CONTAIN = 0.85      # a same-class box this much inside a bigger one is a duplicate
+
+
+def drop_contained(boxes):
+    """A box for half a vehicle nested inside the box for the whole vehicle is a
+    double count, not a second vehicle. IoU NMS misses it because the small box
+    mostly sits *inside* the big one, so containment has to be checked too.
+    Same class only, and the bigger box always wins."""
+    out = []
+    for b in sorted(boxes, key=lambda d: d["bbox"][2] * d["bbox"][3], reverse=True):
+        area = b["bbox"][2] * b["bbox"][3]
+        nested = False
+        for k in out:
+            if k["cls"] != b["cls"]:
+                continue
+            kb = k["bbox"]
+            ix = max(0.0, min(b["bbox"][0] + b["bbox"][2], kb[0] + kb[2]) - max(b["bbox"][0], kb[0]))
+            iy = max(0.0, min(b["bbox"][1] + b["bbox"][3], kb[1] + kb[3]) - max(b["bbox"][1], kb[1]))
+            if area > 0 and (ix * iy) / area >= CONTAIN:
+                nested = True
+                break
+        if not nested:
+            out.append(b)
+    return out
+
+
 def postprocess(out, scale, left, top, w, h, names):
     """Accept both the end-to-end head (1,300,6) and the classic (1,4+nc,N)."""
     import numpy as np
@@ -247,7 +273,7 @@ def postprocess(out, scale, left, top, w, h, names):
             "conf": round(conf, 3),
             "bbox": [round(x1 / w, 4), round(y1 / h, 4), round(bw / w, 4), round(bh / h, 4)],
         })
-    return nms(dets)
+    return drop_contained(nms(dets))
 
 
 def infer(sess, side, names, path):
