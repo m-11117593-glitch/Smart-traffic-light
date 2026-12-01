@@ -757,6 +757,7 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
 .sensor-stage.drag-over { border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-ring), inset 0 0 0 1px var(--brand); }
 .sensor-stage.drag-over .stage-empty { color: var(--brand); }
 
+.model-note { margin: -6px 0 20px; max-width: 78ch; }
 .stage-empty { color: #64748B; font-size: 12.5px; padding: 26px 0; text-align: center; transition: color .16s ease; }
 /* flat: the sheen moves, the frame does not - boxes must stay glued to pixels */
 .sensor-stage.widget:not(.widget-tilt):hover { transform: none; }
@@ -786,6 +787,11 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
 .vbox[data-bucket="emergency"] .vbox-tag { background: #E11D48; }
 .vbox-tag i { font-style: normal; opacity: .82; font-weight: 600; }
 .vbox[data-top="1"] .vbox-tag { bottom: auto; top: 2px; left: 2px; }
+.vbox[data-right="1"] .vbox-tag { left: auto; right: -2px; }
+.vbox[data-top="1"][data-right="1"] .vbox-tag { left: auto; right: 2px; }
+/* labels that would collide are hidden, not the box: hover always reveals one */
+.vbox-tag.tag-hidden { visibility: hidden; }
+.vbox:hover .vbox-tag, .vbox.hot .vbox-tag { visibility: visible !important; }
 
 .scan {
   position: absolute; left: 0; right: 0; top: -8%; height: 2px; opacity: 0; pointer-events: none;

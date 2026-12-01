@@ -21,6 +21,17 @@ window.M3 = window.M3 || {};
 
   function pct(v) { return (v * 100).toFixed(3); }
 
+  /* what the checkpoint cannot do, said out loud instead of hidden */
+  function modelNote(S) {
+    var cls = ((S.model && S.model.classes) || []).map(function (c) { return String(c).toLowerCase(); });
+    var gaps = [];
+    if (cls.length && cls.indexOf("bus") < 0) gaps.push("no bus class");
+    if (cls.length && cls.indexOf("ambulance") < 0 && cls.indexOf("firetruck") < 0) gaps.push("no emergency class");
+    return "<p class=\"foot-note model-note\">Per frame, not per hour. " +
+      (gaps.length ? "This checkpoint has " + gaps.join(" and ") + ", and Emergency counts only when the ambulance or firetruck class fires. " : "") +
+      "Tick Boxes to check the page against the picture: a vehicle with no box is one the model missed.</p>";
+  }
+
   function specCards(S) {
     var m = S.model || {};
     var has = !!m.arch;
@@ -78,6 +89,7 @@ window.M3 = window.M3 || {};
           "<span class=\"hint\">edge detector on the mast - " + S.samples.length + " frame" + (S.samples.length === 1 ? "" : "s") + "</span>" +
         "</div>" +
         "<div class=\"stats spec-grid\">" + specCards(S) + "</div>" +
+        modelNote(S) +
 
         "<div class=\"sensor\" data-role=\"sensor\">" +
           "<div class=\"product-card sensor-card\">" +
@@ -157,6 +169,13 @@ window.M3 = window.M3 || {};
       this.wireDock();
       this.wireStage();
       this.wireFilters();
+      /* label collisions are a function of width, so re-check on resize */
+      var self = this;
+      this._onResize = function () {
+        window.clearTimeout(self._resizeT);
+        self._resizeT = window.setTimeout(function () { self.layoutTags(); }, 140);
+      };
+      window.addEventListener("resize", this._onResize);
       this.select(this.sel, true);
       M.reveal(root.querySelectorAll(".spec-card, .sensor-card, .sensor-panel"), { stagger: .05 });
     },
@@ -289,6 +308,40 @@ window.M3 = window.M3 || {};
       });
       this.sensor.classList.toggle("no-boxes", !this.boxes);
       this.sensor.classList.toggle("no-conf", !this.conf);
+      this.layoutTags();
+    },
+
+    /* Dense frames stack labels on top of each other. Keep the biggest boxes'
+       labels, hide the rest - a hovered box always shows its own again, and
+       the box itself (colour + outline) is never hidden, so nothing is lost. */
+    layoutTags: function () {
+      if (!this.vboxes) return;
+      var boxes = Array.prototype.slice.call(this.vboxes.querySelectorAll(".vbox"));
+      if (boxes.length < 2) return;
+      var seen = [];
+      boxes.forEach(function (b) {
+        var t = b.querySelector(".vbox-tag");
+        if (!t) return;
+        t.classList.remove("tag-hidden");
+      });
+      boxes
+        .filter(function (b) { return b.offsetWidth > 0; })
+        .map(function (b) { return { el: b, area: b.offsetWidth * b.offsetHeight }; })
+        .sort(function (a, b) { return b.area - a.area; })
+        .forEach(function (o) {
+          var b = o.el;
+          var t = b.querySelector(".vbox-tag");
+          if (!t) return;
+          var r = {
+            x: b.offsetLeft + t.offsetLeft, y: b.offsetTop + t.offsetTop,
+            w: t.offsetWidth, h: t.offsetHeight
+          };
+          var clash = seen.some(function (k) {
+            return Math.abs(k.x - r.x) * 2 < (k.w + r.w) && Math.abs(k.y - r.y) * 2 < (k.h + r.h);
+          });
+          if (clash) t.classList.add("tag-hidden");
+          else seen.push(r);
+        });
     },
 
     /* -------------------------------------------------------------- select */
@@ -317,8 +370,11 @@ window.M3 = window.M3 || {};
       this.img.alt = s.title + ", " + s.counts.total + " vehicles detected";
       this.vboxes.innerHTML = s.detections.map(function (d) {
         var b = d.bbox;
-        var topTag = b[1] < 0.065;
-        return "<div class=\"vbox\" data-bucket=\"" + d.bucket + "\"" + (topTag ? " data-top=\"1\"" : "") +
+        /* keep the label inside the frame: flip it in at the top and right edges */
+        var topTag = b[1] < 0.085;
+        var rightTag = b[0] + b[2] > 0.86;
+        return "<div class=\"vbox\" data-bucket=\"" + d.bucket + "\"" +
+          (topTag ? " data-top=\"1\"" : "") + (rightTag ? " data-right=\"1\"" : "") +
           " style=\"left:" + pct(b[0]) + "%;top:" + pct(b[1]) + "%;width:" + pct(b[2]) + "%;height:" + pct(b[3]) + "%\">" +
           "<span class=\"vbox-tag\"><b>" + d.kind + "</b><i>" + Math.round(d.conf * 100) + "%</i></span>" +
         "</div>";
@@ -377,6 +433,9 @@ window.M3 = window.M3 || {};
         window.gsap.killTweensOf(this.scanEl || []);
       }
       window.clearTimeout(this._flashT);
+      window.clearTimeout(this._resizeT);
+      if (this._onResize) window.removeEventListener("resize", this._onResize);
+      this._onResize = null;
       this.root = this.stage = this.wrap = this.vboxes = this.hud = null;
     }
   };

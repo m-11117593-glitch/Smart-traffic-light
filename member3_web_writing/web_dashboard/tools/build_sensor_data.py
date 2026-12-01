@@ -77,9 +77,19 @@ def _slug(name):
     return s or "frame"
 
 
-def _title(name):
-    s = re.sub(r"[_-]+", " ", os.path.splitext(name)[0]).strip()
-    return " ".join(w.capitalize() if w.islower() else w for w in s.split()) or "Frame"
+# camera exports and AI images carry names nobody wants on screen
+JUNK_NAME = re.compile(r"^(gemini|chatgpt|dall|midjourney|stable|image|img|photo|picture|"
+                       r"screenshot|frame|generated|untitled|download|copy|whatsapp|pxl)\b", re.I)
+
+
+def _title(name, index=0):
+    """A human label for a frame; machine names fall back to 'Frame 0N'."""
+    s = re.sub(r"\(\d+\)", " ", os.path.splitext(name)[0])          # "name (2)"
+    s = re.sub(r"[_-]+", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    if JUNK_NAME.search(s) or sum(c.isalpha() for c in s) < 4:
+        return "Frame %02d" % (index + 1)
+    return " ".join(w.capitalize() if w.islower() else w for w in s.split()) or "Frame %02d" % (index + 1)
 
 
 # --------------------------------------------------------------- model lookup
@@ -339,7 +349,7 @@ def build(out_dir=None, src_dir=None, use_model=True, verbose=True):
             samples.append({
                 "id": "s%d" % i,
                 "filename": out_name,
-                "title": _title(name),
+                "title": _title(name, i - 1),
                 "width": w,
                 "height": h,
                 "inference_ms": ms,
