@@ -772,9 +772,13 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
   box-shadow: 0 0 0 1px rgba(2, 6, 12, .45);
   transition: opacity .18s ease;
 }
-.vbox[data-bucket="truck"] { border-color: #D97706; }
-.vbox[data-bucket="emergency"] { border-color: #E11D48; outline: 2px solid rgba(225, 29, 72, .55); outline-offset: 3px; }
+.vbox[data-cls="motorcycle"] { border-color: #0D9488; }
+.vbox[data-cls="truck"] { border-color: #D97706; }
+.vbox[data-cls="emergency"] { border-color: #E11D48; outline: 2px solid rgba(225, 29, 72, .55); outline-offset: 3px; }
 .vbox:hover { box-shadow: 0 0 0 1px rgba(2, 6, 12, .45), 0 0 0 4px rgba(37, 99, 235, .28); z-index: 3; }
+.vbox[data-cls="motorcycle"]:hover { box-shadow: 0 0 0 1px rgba(2, 6, 12, .45), 0 0 0 4px rgba(13, 148, 136, .30); }
+.vbox[data-cls="truck"]:hover { box-shadow: 0 0 0 1px rgba(2, 6, 12, .45), 0 0 0 4px rgba(217, 119, 6, .32); }
+.vbox[data-cls="emergency"]:hover { box-shadow: 0 0 0 1px rgba(2, 6, 12, .45), 0 0 0 4px rgba(225, 29, 72, .34); }
 
 .vbox-tag {
   position: absolute; left: -2px; bottom: calc(100% + 2px);
@@ -783,8 +787,9 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
   background: #2563EB; color: #FFF; font-size: 10.5px; font-weight: 650; letter-spacing: .01em;
   font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(2, 6, 12, .4);
 }
-.vbox[data-bucket="truck"] .vbox-tag { background: #D97706; }
-.vbox[data-bucket="emergency"] .vbox-tag { background: #E11D48; }
+.vbox[data-cls="motorcycle"] .vbox-tag { background: #0D9488; }
+.vbox[data-cls="truck"] .vbox-tag { background: #D97706; }
+.vbox[data-cls="emergency"] .vbox-tag { background: #E11D48; }
 .vbox-tag i { font-style: normal; opacity: .82; font-weight: 600; }
 .vbox[data-top="1"] .vbox-tag { bottom: auto; top: 2px; left: 2px; }
 .vbox[data-right="1"] .vbox-tag { left: auto; right: -2px; }

@@ -5,13 +5,13 @@ window.M3 = window.M3 || {};
 
   var REDUCE = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   var BUCKETS = [
-    { id: "car", label: "Cars", hint: "CARS" },
-    { id: "bus", label: "Buses", hint: "BUSES" },
-    { id: "truck", label: "Trucks - 2W", hint: "TRUCK + MOTORCYCLE" },
-    { id: "emergency", label: "Emergency", hint: "AMBULANCE + FIRETRUCK" }
+    { id: "car", label: "Cars", chip: "Car", hint: "CARS" },
+    { id: "motorcycle", label: "Motorcycles", chip: "Motorcycle", hint: "MOTORCYCLES" },
+    { id: "truck", label: "Trucks", chip: "Truck", hint: "TRUCKS" },
+    { id: "emergency", label: "Emergency", chip: "Emergency", hint: "AMBULANCE + FIRETRUCK" }
   ];
   var FILTERS = [{ id: "all", label: "All" }].concat(BUCKETS.map(function (b) {
-    return { id: b.id, label: b.id === "truck" ? "Truck - 2W" : b.label };
+    return { id: b.id, label: b.chip };
   }));
 
   function data() {
@@ -25,10 +25,10 @@ window.M3 = window.M3 || {};
   function modelNote(S) {
     var cls = ((S.model && S.model.classes) || []).map(function (c) { return String(c).toLowerCase(); });
     var gaps = [];
-    if (cls.length && cls.indexOf("bus") < 0) gaps.push("no bus class");
     if (cls.length && cls.indexOf("ambulance") < 0 && cls.indexOf("firetruck") < 0) gaps.push("no emergency class");
     return "<p class=\"foot-note model-note\">Per frame, not per hour. " +
-      (gaps.length ? "This checkpoint has " + gaps.join(" and ") + ", and Emergency counts only when the ambulance or firetruck class fires. " : "") +
+      (gaps.length ? "This checkpoint has " + gaps.join(" and ") + ", so nothing here can be flagged as an emergency vehicle. " : "") +
+      "Emergency counts only when the ambulance or firetruck class fires. " +
       "Tick Boxes to check the page against the picture: a vehicle with no box is one the model missed.</p>";
   }
 
@@ -109,7 +109,7 @@ window.M3 = window.M3 || {};
             "<div class=\"sensor-stage\" data-role=\"stage\" tabindex=\"0\"" +
               " aria-label=\"Scanner screen. Drop a frame here, or pick one from the tray below.\">" +
               "<div class=\"stage-empty\" data-role=\"stageempty\">Drop a frame here</div>" +
-              "<div class=\"stage-wrap\" data-role=\"wrap\" hidden>" +
+              "<div class=\"stage-wrap\" data-role=\"wrap\" role=\"img\" aria-label=\"Scanned traffic frame\" hidden>" +
                 "<img class=\"stage-img\" data-role=\"img\" alt=\"\">" +
                 "<div class=\"vboxes\" data-role=\"vboxes\"></div>" +
                 "<span class=\"scan\" data-role=\"scan\" aria-hidden=\"true\"></span>" +
@@ -139,17 +139,17 @@ window.M3 = window.M3 || {};
               "<span class=\"count-cap\">total in frame</span></div>" +
             "<div class=\"count-grid\">" +
               BUCKETS.map(function (b) {
-                return "<button class=\"ccard\" type=\"button\" data-bucket=\"" + b.id + "\">" +
+                return "<button class=\"ccard\" type=\"button\" data-cls=\"" + b.id + "\">" +
                   "<span class=\"ccard-label\">" + b.label + "</span>" +
                   "<span class=\"ccard-num\" data-count=\"" + b.id + "\">0</span>" +
                   "<span class=\"ccard-hint\">" + b.hint + "</span>" +
                 "</button>";
               }).join("") +
             "</div>" +
-            "<p class=\"count-note\">Trucks - 2W merges TRUCK and MOTORCYCLE, so the four cards always add up to the total.</p>" +
+            "<p class=\"count-note\">Four separate classes - car, motorcycle, truck, emergency - so the four cards always add up to the total.</p>" +
             "<div class=\"sensor-callout\">" +
               "<div class=\"callout-title\">How this feeds signal control</div>" +
-              "<div class=\"callout-body\">each frame yields per-approach vehicle counts - " +
+              "<div class=\"callout-body\">each frame yields per-approach counts of cars, motorcycles, trucks and emergency vehicles - " +
                 "<b>Sense</b> turns them into lane queues, <b>Shield</b> checks every phase against the safety rules, " +
                 "<b>Signal</b> picks the phase. <a href=\"#algorithm\">see the arm comparison</a></div>" +
             "</div>" +
@@ -221,7 +221,7 @@ window.M3 = window.M3 || {};
       });
       this.vboxes.addEventListener("mouseover", function (e) {
         var el = e.target && e.target.closest ? e.target.closest(".vbox") : null;
-        if (el) self.hot(el.getAttribute("data-bucket"));
+        if (el) self.hot(el.getAttribute("data-cls"));
       });
       this.vboxes.addEventListener("mouseout", function (e) {
         var el = e.target && e.target.closest ? e.target.closest(".vbox") : null;
@@ -270,7 +270,7 @@ window.M3 = window.M3 || {};
       });
       /* hover a card -> light up its boxes, hover a box -> light up its card */
       Array.prototype.forEach.call(this.root.querySelectorAll(".ccard"), function (c) {
-        var b = c.getAttribute("data-bucket");
+        var b = c.getAttribute("data-cls");
         /* the card is a button: clicking it filters the boxes to that bucket */
         c.addEventListener("click", function () { self.setFilter(self.filter === b ? "all" : b); });
         c.addEventListener("mouseenter", function () { self.hot(b); });
@@ -293,17 +293,17 @@ window.M3 = window.M3 || {};
       if (bucket) this.sensor.setAttribute("data-hot", bucket);
       else this.sensor.removeAttribute("data-hot");
       Array.prototype.forEach.call(this.vboxes.querySelectorAll(".vbox"), function (el) {
-        el.classList.toggle("hot", el.getAttribute("data-bucket") === bucket);
+        el.classList.toggle("hot", el.getAttribute("data-cls") === bucket);
       });
       Array.prototype.forEach.call(this.root.querySelectorAll(".ccard"), function (el) {
-        el.classList.toggle("hot", el.getAttribute("data-bucket") === bucket);
+        el.classList.toggle("hot", el.getAttribute("data-cls") === bucket);
       });
     },
 
     applyFilter: function () {
       var f = this.filter;
       Array.prototype.forEach.call(this.vboxes.querySelectorAll(".vbox"), function (el) {
-        var match = f === "all" || el.getAttribute("data-bucket") === f;
+        var match = f === "all" || el.getAttribute("data-cls") === f;
         el.classList.toggle("off", !match);
       });
       this.sensor.classList.toggle("no-boxes", !this.boxes);
@@ -367,13 +367,23 @@ window.M3 = window.M3 || {};
       this.wrap.style.maxWidth = "calc(58vh * " + s.width + " / " + s.height + ")";
 
       this.img.src = "assets/img/sensor/" + s.filename;
-      this.img.alt = s.title + ", " + s.counts.total + " vehicles detected";
+      /* the overlay is the described image; the <img> itself stays decorative */
+      var parts = BUCKETS.map(function (b) {
+        var n = s.counts[b.id] || 0;
+        var word = b.id === "emergency" ? (n === 1 ? "emergency vehicle" : "emergency vehicles")
+          : b.id === "truck" ? (n === 1 ? "truck" : "trucks")
+          : b.id === "car" ? (n === 1 ? "car" : "cars")
+          : (n === 1 ? "motorcycle" : "motorcycles");
+        return n + " " + word;
+      });
+      this.wrap.setAttribute("aria-label", s.title + ", " + s.width + " by " + s.height +
+        " pixels. Detected: " + parts.join(", ") + ".");
       this.vboxes.innerHTML = s.detections.map(function (d) {
         var b = d.bbox;
         /* keep the label inside the frame: flip it in at the top and right edges */
         var topTag = b[1] < 0.085;
         var rightTag = b[0] + b[2] > 0.86;
-        return "<div class=\"vbox\" data-bucket=\"" + d.bucket + "\"" +
+        return "<div class=\"vbox\" data-cls=\"" + d.bucket + "\"" +
           (topTag ? " data-top=\"1\"" : "") + (rightTag ? " data-right=\"1\"" : "") +
           " style=\"left:" + pct(b[0]) + "%;top:" + pct(b[1]) + "%;width:" + pct(b[2]) + "%;height:" + pct(b[3]) + "%\">" +
           "<span class=\"vbox-tag\"><b>" + d.kind + "</b><i>" + Math.round(d.conf * 100) + "%</i></span>" +

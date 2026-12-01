@@ -11,15 +11,18 @@ dashboard still works when dist/index.html is opened by double-click.
 
 Record shape:
   {id, filename, title, width, height, inference_ms, model_name, status,
-   counts:{total, car, bus, truck, motorcycle, emergency, raw:{...}},
+   counts:{total, car, motorcycle, truck, emergency, raw:{...}},
    detections:[{cls, kind, bucket, conf, bbox:[x, y, w, h]}]}
 
 bbox is normalised 0..1 against the natural image size, so the view can use
 aspect-ratio + percentage boxes and never drift.
 
-counts.truck is the COMBINED heavy/2-wheel bucket (TRUCK + MOTORCYCLE), so
-  car + bus + truck + emergency == total
-always holds; counts.raw keeps the un-merged model classes for traceability.
+Four classes, no merging: every detection lands in exactly one of car,
+motorcycle, truck or emergency, so
+  car + motorcycle + truck + emergency == total
+always holds. counts.raw keeps the un-merged model classes for traceability.
+There is no bus anywhere: the checkpoint has no bus class and the page does
+not pretend otherwise.
 
 status is "live" when the ONNX model produced the boxes, "demo" when a
 placeholder frame was used or the model was unavailable.
@@ -54,18 +57,19 @@ IOU = 0.45           # camera repo NMS bar (used for non end-to-end heads)
 
 # camera repo data.yaml order
 CLASSES = ["AMBULANCE", "CAR", "FIRETRUCK", "MOTORCYCLE", "TRUCK"]
-# model class -> the four cards on the page
+# model class -> the four cards on the page (no merging, no bus)
 BUCKET = {
     "CAR": "car",
+    "MOTORCYCLE": "motorcycle",
     "TRUCK": "truck",
-    "MOTORCYCLE": "truck",   # the page shows one "Trucks / 2-wheelers" card
-    "BUS": "bus",
     "AMBULANCE": "emergency",
     "FIRETRUCK": "emergency",
+    "FIRE": "emergency",
+    "POLICE": "emergency",
 }
-BUCKET_LABEL = {"car": "Car", "bus": "Bus", "truck": "Truck / 2-wheel", "emergency": "Emergency"}
-KIND_LABEL = {"CAR": "Car", "TRUCK": "Truck", "MOTORCYCLE": "Motorcycle",
-              "BUS": "Bus", "AMBULANCE": "Ambulance", "FIRETRUCK": "Firetruck"}
+BUCKET_LABEL = {"car": "Car", "motorcycle": "Motorcycle", "truck": "Truck", "emergency": "Emergency"}
+KIND_LABEL = {"CAR": "Car", "MOTORCYCLE": "Motorcycle", "TRUCK": "Truck",
+              "AMBULANCE": "Ambulance", "FIRETRUCK": "Firetruck", "FIRE": "Fire", "POLICE": "Police"}
 
 
 def now_utc():
@@ -286,8 +290,8 @@ def infer(sess, side, names, path):
 
 # ------------------------------------------------------------------- counting
 def counts_for(dets):
-    c = {"total": len(dets), "car": 0, "bus": 0, "truck": 0, "motorcycle": 0, "emergency": 0}
-    raw = {"car": 0, "bus": 0, "truck": 0, "motorcycle": 0, "ambulance": 0, "firetruck": 0}
+    c = {"total": len(dets), "car": 0, "motorcycle": 0, "truck": 0, "emergency": 0}
+    raw = {"car": 0, "motorcycle": 0, "truck": 0, "ambulance": 0, "firetruck": 0}
     for d in dets:
         c[d["bucket"]] = c.get(d["bucket"], 0) + 1
         key = d["cls"].lower()
@@ -439,7 +443,7 @@ def build(out_dir=None, src_dir=None, use_model=True, verbose=True):
         "status": "live" if live and len(live) == len(samples) else "demo",
         "note": note,
         "source": "camera repo best.onnx" if sess is not None else "placeholder frames",
-        "buckets": {k: BUCKET_LABEL[k] for k in ("car", "bus", "truck", "emergency")},
+        "buckets": {k: BUCKET_LABEL[k] for k in ("car", "motorcycle", "truck", "emergency")},
         "model": spec,
         "samples": samples,
     }
