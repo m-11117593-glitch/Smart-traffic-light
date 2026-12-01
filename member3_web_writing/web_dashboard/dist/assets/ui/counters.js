@@ -38,10 +38,25 @@ window.M3 = window.M3 || {};
   M.reveal = function (els, opts) {
     if (!els || !els.length) return;
     if (reduce || !hasGsap) return;
+    /* an offscreen tab throttles the ticker: render the end state instead of
+       a half-faded card nobody can see anyway */
+    if (document.hidden) return;
     var o = opts || {};
     window.gsap.fromTo(els,
       { y: 16, opacity: 0 },
       { y: 0, opacity: 1, duration: (o.duration || .5), stagger: (o.stagger || .07), ease: "power3.out",
         delay: (o.delay || 0), overwrite: true, clearProps: "transform" });
+    /* watchdog: a backgrounded tab throttles the ticker, and a half-faded
+       card must never be what the reader (or a screenshot) sees */
+    [2000, 3600].forEach(function (ms) {
+      window.setTimeout(function () {
+        Array.prototype.forEach.call(els, function (el) {
+          if (el.style.opacity !== "" && parseFloat(el.style.opacity) < 0.99) {
+            el.style.removeProperty("opacity");
+            el.style.removeProperty("transform");
+          }
+        });
+      }, ms);
+    });
   };
 })(window.M3);

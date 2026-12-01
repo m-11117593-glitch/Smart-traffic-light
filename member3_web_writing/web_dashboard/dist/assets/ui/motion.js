@@ -64,10 +64,11 @@ window.M3 = window.M3 || {};
   }
 
   /* Cards that also tilt: text stays sharp because the angle is tiny. */
-  var TILT_SEL = ".stat, .kpi, .panel, .pipeline-step, .product-card";
+  var TILT_SEL = ".stat, .kpi, .panel, .pipeline-step, .product-card, .spec-card, .thumb";
   /* Cards that only get the sheen and the border: canvases and charts keep
      a flat surface so hover coordinates stay exact. */
-  var SHEEN_SEL = ".chart, .pane, .hero, .replay";
+  /* the camera stage is flat on purpose: bounding boxes are hover targets */
+  var SHEEN_SEL = ".chart, .pane, .hero, .replay, .sensor-stage";
 
   function upgrade(root) {
     var scope = root && root.querySelectorAll ? root : document;
@@ -108,7 +109,7 @@ window.M3 = window.M3 || {};
   }
 
   function enter(root) {
-    if (!window.gsap || coarse) return;
+    if (!window.gsap || coarse || document.hidden) return;
     var els = (root || document).querySelectorAll(".widget");
     if (!els.length) return;
     window.gsap.fromTo(els,

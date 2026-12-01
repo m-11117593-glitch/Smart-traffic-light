@@ -968,6 +968,13 @@ def main():
     for arm, m in meta.items():
         print("replay %-12s %d frames -> %d chunks, status=%s" % (arm, m["frames"], m["chunks"], m["status"]))
     print("wrote %d chunk files to %s" % (nchunks, OUT))
+    try:
+        if HERE not in sys.path:
+            sys.path.insert(0, HERE)
+        import build_sensor_data
+        build_sensor_data.build(out_dir=os.path.dirname(os.path.dirname(OUT)))
+    except Exception as exc:                      # never block the dashboard build
+        print("sensor: skipped (%s)" % exc)
     if demo:
         print("NOTE: %d demo metrics - the dashboard will show a DEMO badge." % demo)
 

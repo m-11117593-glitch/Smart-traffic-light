@@ -3,7 +3,8 @@ window.M3 = window.M3 || {};
   "use strict";
   var ROUTES = {
     landing: { title: "Overview", view: "landing" },
-    algorithm: { title: "Algorithm", view: "algorithm" }
+    algorithm: { title: "Algorithm", view: "algorithm" },
+    sensor: { title: "Sensor", view: "sensor" }
   };
   var current = null;
 

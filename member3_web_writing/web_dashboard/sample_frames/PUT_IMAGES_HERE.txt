@@ -1,0 +1,11 @@
+Drop your traffic photos in this folder, then rebuild the site data:
+
+    python tools/build_site_data.py
+
+Any .jpg / .jpeg / .png / .webp works - landscape, portrait or square.
+The camera model runs on every image here, and the Sensor page shows
+the real boxes with status 'live'. The image size is stored so the page
+keeps its own aspect ratio and the boxes never drift.
+
+Files starting with 'placeholder_' are ignored - they are only used
+while this folder has no real photos.
