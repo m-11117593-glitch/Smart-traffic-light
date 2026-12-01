@@ -1,8 +1,18 @@
 #!/usr/bin/env python3
 """Build the camera-perception data for the Sensor page.
 
-Runs the real ONNX detector from the camera repo (CAMERA_ML/best.onnx) over
-every image in sample_frames/ and writes dist/assets/data/sensor_samples.js.
+Runs the real ONNX detector from the camera repo over every image in
+sample_frames/ and writes dist/assets/data/sensor_samples.js.
+
+The weights are the current CAMERA_ML/best.onnx from
+https://github.com/m-11117593-glitch/CAMERA_ML (YOLO26s, exported 2026-12-01,
+five raw classes, no bus). Clone it fresh, never reuse an old copy:
+
+  git clone https://github.com/m-11117593-glitch/CAMERA_ML.git %TEMP%/camera_ml_ref
+  python tools/build_sensor_data.py
+
+Set CAMERA_ML_DIR to point somewhere else. The model is read from disk only;
+nothing is fetched at page run time.
 
 Everything is a plain classic script - no fetch, no ES modules - so the
 dashboard still works when dist/index.html is opened by double-click.
@@ -120,6 +130,17 @@ def find_model():
     return None
 
 
+def _sha8(path):
+    """Short fingerprint of the weights, so a stale copy is easy to spot."""
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()[:12]
+
+
 def load_session(path):
     """Open the ONNX detector and read its own metadata as the model spec."""
     import onnxruntime as ort
@@ -148,8 +169,11 @@ def load_session(path):
     m = re.search(r"Ultralytics\s+(YOLO[\w.]*)", desc)
     if m:
         family = m.group(1)
+    dm = re.search(r"VEHICLES-(\d+)", desc)
+    dataset = ("VEHICLES-" + dm.group(1)) if dm else ""
     spec = {
-        "name": family + ("/" + "VEHICLES-3" if "VEHICLES-3" in desc else ""),
+        "name": family + ("/" + dataset if dataset else ""),
+        "dataset": dataset or None,
         "arch": family,
         "framework": "Ultralytics " + (custom.get("version") or "ONNX export"),
         "input": "%dx%d" % (side, side),
@@ -158,8 +182,11 @@ def load_session(path):
         "truck_conf": TRUCK_CONF,
         "task": custom.get("task") or "detect",
         "weights": os.path.basename(path),
+        "weights_sha256": _sha8(path),
         "exported_utc": (custom.get("date") or "")[:10],
-        "source": "camera repo best.onnx",
+        "source": "CAMERA_ML/best.onnx",
+        "repo": "https://github.com/m-11117593-glitch/CAMERA_ML",
+        "description": desc,
     }
     return sess, spec, side
 
@@ -420,7 +447,7 @@ def build(out_dir=None, src_dir=None, use_model=True, verbose=True):
 
     if spec is None:
         spec = {
-            "name": "YOLO26s/VEHICLES-3",
+            "name": "YOLO26s/VEHICLES-4",
             "arch": "YOLO26s",
             "framework": "Ultralytics 8.4 ONNX export",
             "input": "%dx%d" % (IMG_SIZE, IMG_SIZE),
@@ -430,7 +457,8 @@ def build(out_dir=None, src_dir=None, use_model=True, verbose=True):
             "task": "detect",
             "weights": "best.onnx",
             "exported_utc": "",
-            "source": "camera repo best.onnx",
+            "source": "CAMERA_ML/best.onnx",
+            "repo": "https://github.com/m-11117593-glitch/CAMERA_ML",
         }
     lat = [s["inference_ms"] for s in samples if s.get("status") == "live" and s.get("inference_ms")]
     spec = dict(spec)
@@ -442,7 +470,7 @@ def build(out_dir=None, src_dir=None, use_model=True, verbose=True):
         "label": "SIMULATION",
         "status": "live" if live and len(live) == len(samples) else "demo",
         "note": note,
-        "source": "camera repo best.onnx" if sess is not None else "placeholder frames",
+        "source": ("CAMERA_ML/best.onnx (%s)" % (spec.get("weights_sha256") or "")) if sess is not None else "placeholder frames",
         "buckets": {k: BUCKET_LABEL[k] for k in ("car", "motorcycle", "truck", "emergency")},
         "model": spec,
         "samples": samples,

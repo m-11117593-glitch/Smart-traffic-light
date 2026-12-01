@@ -42,14 +42,14 @@ window.M3 = window.M3 || {};
         "<div class=\"stat-foot\">" + (foot || "") + "</div>" +
       "</article>";
     }
-    var classes = (m.classes || []).join(" - ");
+    /* the page only ever shows the four output buckets, never the raw head */
     return [
       card("Model", has ? (m.arch || "YOLO") : "<span class=\"missing\">&#8212;</span>",
         "", has ? (m.framework || "ONNX export") : "<span class=\"tag\">awaiting camera repo</span>"),
       card("Input", has ? String(m.input || "").replace("x", " &times; ") : "<span class=\"missing\">&#8212;</span>",
         "", has ? "letterboxed square, end-to-end head" : "&nbsp;"),
-      card("Classes", has ? String((m.classes || []).length) : "<span class=\"missing\">&#8212;</span>",
-        has ? "classes" : "", has ? classes.toLowerCase() : "&nbsp;"),
+      card("Classes", has ? "4" : "<span class=\"missing\">&#8212;</span>",
+        has ? "classes" : "", has ? "car - motorcycle - truck - emergency" : "&nbsp;"),
       card("Latency", (m.latency_ms === null || m.latency_ms === undefined) ? "<span class=\"missing\">&#8212;</span>" : M.F.num(m.latency_ms, 1),
         m.latency_ms === null || m.latency_ms === undefined ? "" : "ms",
         m.conf ? "conf " + M.F.num(m.conf, 2) + " - CPU per frame" : "&nbsp;")
@@ -79,6 +79,7 @@ window.M3 = window.M3 || {};
       }
 
       /* arrive with a clean state so the rendered toggles never lie */
+      this.local = this.local || [];
       this.sel = S.samples[0].id;
       this.filter = "all";
       this.boxes = true;
@@ -104,6 +105,12 @@ window.M3 = window.M3 || {};
                 "</div>" +
                 "<button class=\"toggle on\" type=\"button\" data-toggle=\"boxes\" aria-pressed=\"true\">Boxes</button>" +
                 "<button class=\"toggle on\" type=\"button\" data-toggle=\"conf\" aria-pressed=\"true\">Confidence</button>" +
+                "<button class=\"toggle toggle-icon\" type=\"button\" data-role=\"refresh\" title=\"Re-analyse this frame\" aria-label=\"Re-analyse this frame\">" +
+                  "<svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"none\" stroke=\"currentColor\"" +
+                  " stroke-width=\"2.2\" stroke-linecap=\"round\" aria-hidden=\"true\">" +
+                    "<path d=\"M20 11a8 8 0 1 0-2.6 6.1\"/><path d=\"M20 4v7h-7\"/></svg>" +
+                  "<span class=\"refresh-label\">Re-analyse</span>" +
+                "</button>" +
               "</div>" +
             "</div>" +
             "<div class=\"sensor-stage\" data-role=\"stage\" tabindex=\"0\"" +
@@ -114,19 +121,13 @@ window.M3 = window.M3 || {};
                 "<div class=\"vboxes\" data-role=\"vboxes\"></div>" +
                 "<span class=\"scan\" data-role=\"scan\" aria-hidden=\"true\"></span>" +
               "</div>" +
+              "<div class=\"stage-drop\" data-role=\"drop\" aria-hidden=\"true\"><span>Drop image to scan</span></div>" +
               "<div class=\"stage-hud\" data-role=\"hud\"></div>" +
             "</div>" +
-            "<div class=\"dock\" data-role=\"dock\">" +
-              S.samples.map(function (s) {
-                return "<button class=\"thumb\" type=\"button\" draggable=\"true\" data-id=\"" + s.id + "\"" +
-                  " aria-pressed=\"false\" title=\"Scan " + s.title + "\">" +
-                  "<span class=\"thumb-img\"><img src=\"assets/img/sensor/" + s.filename + "\" alt=\"\" loading=\"lazy\"></span>" +
-                  "<span class=\"thumb-cap\">" + s.title + "</span>" +
-                  "<span class=\"thumb-meta\">" + s.counts.total + " veh &middot; " + M.F.num(s.inference_ms, 0) + " ms</span>" +
-                "</button>";
-              }).join("") +
-            "</div>" +
-            "<div class=\"dock-hint\">drag a frame onto the screen - or click it</div>" +
+            "<div class=\"dock\" data-role=\"dock\"></div>" +
+            "<div class=\"dock-hint\">click a frame, drag one onto the screen - or upload your own photo</div>" +
+            "<input class=\"file-input\" data-role=\"file\" type=\"file\" multiple hidden" +
+              " accept=\"image/png,image/jpeg,image/webp\">" +
           "</div>" +
 
           "<aside class=\"sensor-panel\">" +
@@ -165,7 +166,11 @@ window.M3 = window.M3 || {};
       this.stageEmpty = root.querySelector("[data-role=stageempty]");
       this.sensor = root.querySelector("[data-role=sensor]");
       this.dock = root.querySelector("[data-role=dock]");
+      this.fileInput = root.querySelector("[data-role=file]");
+      this.dropEl = root.querySelector("[data-role=drop]");
+      this.badge = root.querySelector("[data-role=mode]");
 
+      this.renderDock();
       this.wireDock();
       this.wireStage();
       this.wireFilters();
@@ -178,14 +183,25 @@ window.M3 = window.M3 || {};
       window.addEventListener("resize", this._onResize);
       this.select(this.sel, true);
       M.reveal(root.querySelectorAll(".spec-card, .sensor-card, .sensor-panel"), { stagger: .05 });
+      /* fetch the 18 MB CAMERA_ML weights in the background so the first
+         Re-analyse press is a forward pass, not a download */
+      if (M.clientDetector && M.clientDetector.warm) {
+        window.setTimeout(function () { M.clientDetector.warm(); }, 1400);
+      }
     },
 
     /* ---------------------------------------------------------------- dock */
     wireDock: function () {
       var self = this;
-      Array.prototype.forEach.call(this.dock.querySelectorAll(".thumb"), function (btn) {
+      Array.prototype.forEach.call(this.dock.querySelectorAll(".thumb[data-id]"), function (btn) {
         var id = btn.getAttribute("data-id");
-        btn.addEventListener("click", function () { self.select(id); });
+        btn.addEventListener("click", function (e) {
+          if (e.target && e.target.closest && e.target.closest("[data-remove]")) return;
+          self.select(id);
+        });
+        btn.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); self.select(id); }
+        });
         btn.addEventListener("dragstart", function (e) {
           if (!e.dataTransfer) return;
           e.dataTransfer.setData("text/plain", id);
@@ -194,6 +210,153 @@ window.M3 = window.M3 || {};
         });
         btn.addEventListener("dragend", function () { btn.classList.remove("dragging"); });
       });
+      Array.prototype.forEach.call(this.dock.querySelectorAll("[data-remove]"), function (b) {
+        var id = b.getAttribute("data-remove");
+        b.addEventListener("click", function (e) { e.stopPropagation(); self.removeUpload(id); });
+        b.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); self.removeUpload(id); }
+        });
+      });
+      var up = this.dock.querySelector("[data-role=upload]");
+      if (up) up.addEventListener("click", function () { if (self.fileInput) self.fileInput.click(); });
+      if (this.fileInput && !this.fileInput.__wired) {
+        this.fileInput.__wired = true;
+        this.fileInput.addEventListener("change", function () {
+          if (this.files && this.files.length) self.uploadFiles(this.files);
+          this.value = "";
+        });
+      }
+    },
+
+    /* ------------------------------------------------------------ uploads */
+    allSamples: function () {
+      return this.S.samples.concat(this.local);
+    },
+
+    renderDock: function () {
+      var items = this.allSamples().map(function (s) {
+        var img = s.src || ("assets/img/sensor/" + s.filename);
+        var tag = s.custom ? "<span class=\"thumb-tag\">Custom</span>" : "";
+        var x = s.custom
+          ? "<button class=\"thumb-x\" type=\"button\" data-remove=\"" + s.id + "\"" +
+            " aria-label=\"Remove " + s.title + "\" title=\"Remove\">&times;</button>"
+          : "";
+        return "<div class=\"thumb" + (s.custom ? " thumb-custom" : "") + "\" role=\"button\" tabindex=\"0\"" +
+            " draggable=\"true\" data-id=\"" + s.id + "\" aria-pressed=\"false\" title=\"Scan " + s.title + "\">" +
+            "<span class=\"thumb-img\"><img src=\"" + img + "\" alt=\"\" loading=\"lazy\">" + tag + x + "</span>" +
+            "<span class=\"thumb-cap\">" + s.title + "</span>" +
+            "<span class=\"thumb-meta\">" + s.counts.total + " veh &middot; " + M.F.num(s.inference_ms, 0) + " ms</span>" +
+          "</div>";
+      }).join("");
+      this.dock.innerHTML = items +
+        "<button class=\"thumb thumb-upload\" type=\"button\" data-role=\"upload\">" +
+          "<span class=\"thumb-img upload-img\" aria-hidden=\"true\">" +
+            "<svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\"" +
+            " stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>" +
+          "</span>" +
+          "<span class=\"thumb-cap\">Upload photo</span>" +
+          "<span class=\"thumb-meta\">png &middot; jpg &middot; webp</span>" +
+        "</button>";
+    },
+
+    uploadFiles: function (files) {
+      var self = this;
+      var seen = 0;
+      Array.prototype.forEach.call(files, function (file) {
+        if (!file || !/^image\/(png|jpeg|webp)$/i.test(file.type || "")) return;
+        seen++;
+        self.addUpload(file);
+      });
+      if (!seen) this.flash("Only png, jpg or webp images can be scanned.");
+      else if (!this.S.samples.length) this.S.samples = this.S.samples;
+    },
+
+    addUpload: function (file) {
+      var self = this;
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var t0 = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+        M.clientDetector.detect(img, file, function (err, dets, status, meta) {
+          if (err) {
+            self.flash(err.code === "TAINT" ? "Your browser blocks pixel access on file:// - serve the folder over http to scan." : "Could not read that image.");
+            URL.revokeObjectURL(url);
+            return;
+          }
+          var t1 = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+          status = status || "client_preview";
+          self._uid = (self._uid || 0) + 1;
+          var name = (file.name || "your photo").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+          var sample = {
+            id: "u" + self._uid,
+            title: (name || "Your photo").slice(0, 34),
+            filename: null, src: url, custom: true, file: file,
+            width: img.naturalWidth, height: img.naturalHeight,
+            inference_ms: (meta && meta.ms) || Math.round((t1 - t0) * 10) / 10,
+            model_name: status === "live" ? ((meta && meta.model) || "CAMERA_ML") : "browser preview",
+            status: status,
+            counts: M.clientDetector.counts(dets),
+            detections: dets
+          };
+          self.local.push(sample);
+          self.renderDock();
+          self.wireDock();
+          self.select(sample.id);
+        });
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        self.flash("That file did not load as an image.");
+      };
+      img.src = url;
+    },
+
+    removeUpload: function (id) {
+      var keep = [], drop = null;
+      for (var i = 0; i < this.local.length; i++) {
+        if (this.local[i].id === id) drop = this.local[i];
+        else keep.push(this.local[i]);
+      }
+      if (!drop) return;
+      if (drop.src) URL.revokeObjectURL(drop.src);
+      this.local = keep;
+      this.renderDock();
+      this.wireDock();
+      if (this.sel === id) this.select((this.local[0] || this.S.samples[0]).id);
+      else this.markThumb(this.sel);
+    },
+
+    syncFilterPill: function () {
+      var seg = this.root && this.root.querySelector("[data-role=filter]");
+      if (seg && seg.__sync) seg.__sync();
+    },
+
+    setBadge: function (s) {
+      var b = this.badge;
+      if (!b) return;
+      if (s.status === "live") {
+        b.className = "tag tag-live";
+        b.textContent = "live model";
+        b.removeAttribute("title");
+        b.removeAttribute("aria-label");
+      } else if (s.status === "client_preview") {
+        var note = (M.clientDetector && M.clientDetector.idleNote) || "Client-side browser preview.";
+        b.className = "tag tag-warn";
+        b.textContent = "browser preview";
+        b.setAttribute("title", note);
+        b.setAttribute("aria-label", "Browser preview. " + note);
+      } else {
+        b.className = "tag tag-demo";
+        b.textContent = "demo";
+      }
+    },
+
+    markThumb: function (id) {
+      Array.prototype.forEach.call(this.dock.querySelectorAll(".thumb[data-id]"), function (b) {
+        var on = b.getAttribute("data-id") === id;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
     },
 
     /* --------------------------------------------------------------- stage */
@@ -201,23 +364,37 @@ window.M3 = window.M3 || {};
       var self = this;
       var stage = this.stage;
 
+      function hasFiles(dt) {
+        if (!dt) return false;
+        if (dt.types) {
+          for (var i = 0; i < dt.types.length; i++) if (dt.types[i] === "Files") return true;
+        }
+        return !!(dt.files && dt.files.length);
+      }
+      stage.addEventListener("dragenter", function (e) {
+        if (!hasFiles(e.dataTransfer)) return;
+        stage.classList.add("drag-over");
+        if (self.dropEl) self.dropEl.removeAttribute("aria-hidden");
+      });
       stage.addEventListener("dragover", function (e) {
         e.preventDefault();
         if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-        stage.classList.add("drag-over");
+        if (hasFiles(e.dataTransfer)) stage.classList.add("drag-over");
       });
       stage.addEventListener("dragleave", function (e) {
-        if (!stage.contains(e.relatedTarget)) stage.classList.remove("drag-over");
+        if (stage.contains(e.relatedTarget)) return;
+        stage.classList.remove("drag-over");
+        if (self.dropEl) self.dropEl.setAttribute("aria-hidden", "true");
       });
       stage.addEventListener("drop", function (e) {
         e.preventDefault();
         stage.classList.remove("drag-over");
-        var id = e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
-        if (id) { self.select(id); return; }
-        /* a file straight from the desktop: nothing can persist it offline */
-        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-          self.flash("Add it to web_dashboard/sample_frames/ and rebuild - files cannot be saved from the browser.");
-        }
+        if (self.dropEl) self.dropEl.setAttribute("aria-hidden", "true");
+        var dt = e.dataTransfer;
+        if (!dt) return;
+        if (dt.files && dt.files.length) { self.uploadFiles(dt.files); return; }
+        var id = dt.getData("text/plain");
+        if (id) self.select(id);
       });
       this.vboxes.addEventListener("mouseover", function (e) {
         var el = e.target && e.target.closest ? e.target.closest(".vbox") : null;
@@ -230,7 +407,7 @@ window.M3 = window.M3 || {};
       stage.addEventListener("keydown", function (e) {
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
-          var ids = self.S.samples.map(function (s) { return s.id; });
+          var ids = self.allSamples().map(function (s) { return s.id; });
           var i = ids.indexOf(self.sel);
           var n = e.key === "ArrowRight" ? i + 1 : i - 1;
           self.select(ids[(n + ids.length) % ids.length]);
@@ -257,6 +434,8 @@ window.M3 = window.M3 || {};
       Array.prototype.forEach.call(this.root.querySelectorAll("[data-filter]"), function (b) {
         b.addEventListener("click", function () { self.setFilter(b.getAttribute("data-filter")); });
       });
+      var refresh = this.root.querySelector("[data-role=refresh]");
+      if (refresh) refresh.addEventListener("click", function () { self.reanalyse(); });
       Array.prototype.forEach.call(this.root.querySelectorAll("[data-toggle]"), function (b) {
         b.addEventListener("click", function () {
           var k = b.getAttribute("data-toggle");
@@ -286,6 +465,7 @@ window.M3 = window.M3 || {};
         o.classList.toggle("on", o.getAttribute("data-filter") === id);
       });
       this.applyFilter();
+      this.syncFilterPill();
     },
 
     hot: function (bucket) {
@@ -346,17 +526,18 @@ window.M3 = window.M3 || {};
 
     /* -------------------------------------------------------------- select */
     select: function (id, first) {
-      var S = this.S;
+      var pool = this.allSamples();
       var s = null;
-      for (var i = 0; i < S.samples.length; i++) if (S.samples[i].id === id) s = S.samples[i];
+      for (var i = 0; i < pool.length; i++) if (pool[i].id === id) s = pool[i];
       if (!s) return;
-      this.sel = s.id;
+      /* leaving a re-analysed frame throws the browser result away, so the
+         stored CAMERA_ML numbers come back untouched */
+      if (this.revId && this.revId !== s.id) { this.revId = null; this.rev = null; }
 
-      Array.prototype.forEach.call(this.dock.querySelectorAll(".thumb"), function (b) {
-        var on = b.getAttribute("data-id") === s.id;
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-pressed", on ? "true" : "false");
-      });
+      this.sel = s.id;
+      this.syncFilterPill();
+
+      this.markThumb(s.id);
 
       this.stageEmpty.hidden = true;
       this.wrap.hidden = false;
@@ -366,10 +547,24 @@ window.M3 = window.M3 || {};
       this.wrap.style.aspectRatio = s.width + " / " + s.height;
       this.wrap.style.maxWidth = "calc(58vh * " + s.width + " / " + s.height + ")";
 
-      this.img.src = "assets/img/sensor/" + s.filename;
+      this.img.src = s.src || ("assets/img/sensor/" + s.filename);
+      this.paint(s, first);
+    },
+
+    /* draws whatever analysis is current: the stored one, or a browser
+       re-run when the refresh button was pressed on this frame */
+    paint: function (s, first) {
+      var S = this.S;
+      var a = (this.revId === s.id && this.rev) ? this.rev : null;
+      var dets = a ? a.dets : s.detections;
+      var counts = a ? a.counts : s.counts;
+      var ms = a ? a.ms : s.inference_ms;
+      var status = a ? a.status : s.status;
+      this.setBadge({ status: status });
+
       /* the overlay is the described image; the <img> itself stays decorative */
       var parts = BUCKETS.map(function (b) {
-        var n = s.counts[b.id] || 0;
+        var n = counts[b.id] || 0;
         var word = b.id === "emergency" ? (n === 1 ? "emergency vehicle" : "emergency vehicles")
           : b.id === "truck" ? (n === 1 ? "truck" : "trucks")
           : b.id === "car" ? (n === 1 ? "car" : "cars")
@@ -378,7 +573,7 @@ window.M3 = window.M3 || {};
       });
       this.wrap.setAttribute("aria-label", s.title + ", " + s.width + " by " + s.height +
         " pixels. Detected: " + parts.join(", ") + ".");
-      this.vboxes.innerHTML = s.detections.map(function (d) {
+      this.vboxes.innerHTML = dets.map(function (d) {
         var b = d.bbox;
         /* keep the label inside the frame: flip it in at the top and right edges */
         var topTag = b[1] < 0.085;
@@ -390,22 +585,90 @@ window.M3 = window.M3 || {};
         "</div>";
       }).join("");
 
-      var modelName = s.model_name || (S.model && S.model.arch) || "model";
+      var modelName = a
+        ? (a.model || "browser preview")
+        : (s.model_name || (S.model && S.model.arch) || "model");
       this._hudText = s.title + "  -  " + s.width + "x" + s.height + "  -  " +
-        M.F.num(s.inference_ms, 1) + " ms  -  " + modelName + "  -  " + s.status;
+        M.F.num(ms, ms >= 100 ? 0 : 1) + " ms  -  " +
+        (status === "live" ? modelName + "  -  live" : modelName);
       this.hud.textContent = this._hudText;
 
       var totalEl = this.root.querySelector("[data-role=total]");
-      M.countUp(totalEl, s.counts.total, 0);
+      M.countUp(totalEl, counts.total, 0);
       var self = this;
       BUCKETS.forEach(function (b) {
         var el = self.root.querySelector("[data-count=" + b.id + "]");
-        M.countUp(el, s.counts[b.id] || 0, 0);
+        M.countUp(el, counts[b.id] || 0, 0);
       });
 
       this.applyFilter();
       if (!first) this.hot(null);
       this.sweep(s);
+    },
+
+    /* ------------------------------------------------------------ refresh */
+    reanalyse: function () {
+      var self = this;
+      if (this._busy || !this.img) return;
+      var pool = this.allSamples();
+      var s = null;
+      for (var i = 0; i < pool.length; i++) if (pool[i].id === this.sel) s = pool[i];
+      if (!s) return;
+
+      this._busy = true;
+      /* throw away whatever this frame was showing: the boxes on screen after
+         this click come from the run that starts now, never from a cache */
+      if (this.revId === s.id) { this.revId = null; this.rev = null; }
+      var btn = this.root.querySelector("[data-role=refresh]");
+      if (btn) btn.classList.add("busy");
+      var now = function () {
+        return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+      };
+      var t0 = now();
+
+      M.clientDetector.detect(this.img, s.file || null, function (err, dets, status, meta) {
+        var ms = (meta && meta.ms) || Math.round((now() - t0) * 10) / 10;
+        var run = (meta && meta.run) || 0;
+        self._busy = false;
+        if (btn) btn.classList.remove("busy");
+        if (err) {
+          self.flash(err.code === "TAINT"
+            ? "Your browser blocks pixel access on file:// - open the site over http to re-analyse, or upload the photo."
+            : "Re-analysis failed.");
+          return;
+        }
+        var counts = M.clientDetector.counts(dets);
+        status = status || "client_preview";
+
+        if (s.custom) {
+          /* an upload is ours to overwrite: the new boxes are the frame now */
+          s.detections = dets;
+          s.counts = counts;
+          s.inference_ms = ms;
+          s.status = status;
+          s.model_name = status === "live" ? ((meta && meta.model) || "CAMERA_ML") : "browser preview";
+          self.revId = null; self.rev = null;
+          self.renderDock();
+          self.wireDock();
+          self.markThumb(s.id);
+        } else {
+          /* a pre-scanned frame keeps its stored CAMERA_ML numbers; the
+             browser result is a view over them that leaves with the frame */
+          self.revId = s.id;
+          self.rev = {
+            dets: dets, counts: counts, ms: ms, status: status,
+            model: (meta && meta.model) || null
+          };
+        }
+        self.paint(s, false);
+        var msTxt = M.F.num(ms, ms >= 100 ? 0 : 1);
+        var tag = meta && meta.model
+          ? meta.model + " run " + run
+          : "run " + run + (meta && meta.decoded ? ", fresh decode" : "");
+        self.flash((s.custom
+          ? "Re-analysed " + s.title + " - " + counts.total + " box" + (counts.total === 1 ? "" : "es") + " in " + msTxt + " ms (" + tag + ")."
+          : "Browser re-analysis of " + s.title + " in " + msTxt + " ms (" + tag + ") - pick another frame and its stored CAMERA_ML numbers return."));
+      });
     },
 
     /* -------------------------------------------------------------- motion */

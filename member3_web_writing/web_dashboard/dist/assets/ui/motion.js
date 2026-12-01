@@ -89,7 +89,6 @@ window.M3 = window.M3 || {};
     /* segmented controls: a sliding pill instead of an instant colour swap */
     Array.prototype.forEach.call(scope.querySelectorAll(".seg"), function (seg) {
       var kids = seg.querySelectorAll("button");
-      seg.style.setProperty("--n", kids.length);
       var pill = seg.querySelector(".seg-pill");
       if (!pill) {
         pill = document.createElement("span");
@@ -98,12 +97,31 @@ window.M3 = window.M3 || {};
         seg.insertBefore(pill, seg.firstChild);
       }
       function sync() {
-        var idx = 0;
-        Array.prototype.forEach.call(kids, function (b, i) { if (b.classList.contains("on")) idx = i; });
-        seg.style.setProperty("--i", idx);
+        var on = seg.querySelector("button.on") || kids[0];
+        if (!on) return;
+        /* measure the real button so the pill hugs the selected label exactly.
+           clientLeft drops the seg's own border, so the pill lands on the
+           button's border box, not one pixel past it. */
+        var sr = seg.getBoundingClientRect();
+        var br = on.getBoundingClientRect();
+        var x = br.left - sr.left - (seg.clientLeft || 0);
+        var w = br.width;
+        if (window.gsap) {
+          window.gsap.to(pill, { left: x, width: w, duration: 0.34, ease: "power3.out", overwrite: "auto" });
+        } else {
+          pill.style.left = x + "px";
+          pill.style.width = w + "px";
+        }
       }
       seg.__sync = sync;
       Array.prototype.forEach.call(kids, function (b) { b.addEventListener("click", function () { window.setTimeout(sync, 0); }); });
+      if (!seg.__resizeBound) {
+        seg.__resizeBound = true;
+        window.addEventListener("resize", function () { window.requestAnimationFrame(sync); });
+      }
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () { sync(); }).catch(function () {});
+      }
       sync();
     });
   }
