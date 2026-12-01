@@ -67,7 +67,11 @@ window.M3 = window.M3 || {};
         return;
       }
 
+      /* arrive with a clean state so the rendered toggles never lie */
       this.sel = S.samples[0].id;
+      this.filter = "all";
+      this.boxes = true;
+      this.conf = true;
       root.innerHTML =
         "<div class=\"section-head\" style=\"margin-top:0\">" +
           "<h2>Camera perception</h2>" +
