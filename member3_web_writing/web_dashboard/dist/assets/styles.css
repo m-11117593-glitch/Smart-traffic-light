@@ -702,13 +702,15 @@ h3 { font-size: 13.5px; font-weight: 650; margin-bottom: 10px; }
 /* ---------- canvas sensor reticle ---------- */
 .stat, .kpi, .pane { position: relative; }
 .reticle {
-  position: absolute; left: 0; top: 0; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%;
+  /* small ring that sits ON the cursor: the negative margin is exactly half
+     the box, so the ring is centred on the point JS writes into left/top */
+  position: absolute; left: 0; top: 0; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%;
   border: 1px solid var(--brand); z-index: 2; pointer-events: none;
-  background: radial-gradient(circle, rgba(37, 99, 235, .12), transparent 62%);
-  opacity: 0; transform: scale(.92); transition: opacity .18s ease, transform .18s ease;
+  background: radial-gradient(circle, rgba(37, 99, 235, .1), transparent 58%);
+  opacity: 0; transform: scale(.9); transition: opacity .18s ease, transform .18s ease;
 }
 .reticle.on { opacity: .95; transform: scale(1); }
-[data-theme="dark"] .reticle { background: radial-gradient(circle, rgba(96, 165, 250, .16), transparent 62%); }
+[data-theme="dark"] .reticle { background: radial-gradient(circle, rgba(96, 165, 250, .14), transparent 58%); }
 .veh-tip { transition: left .09s linear, top .09s linear, opacity .16s ease; }
 /* conduits surge while any stage is pointed at or was just clicked */
 .pipe-track:hover .pipe-arrow::before { animation-duration: .55s; }

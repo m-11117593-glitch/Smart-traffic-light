@@ -62,7 +62,7 @@ window.M3 = window.M3 || {};
     if (this.inflight[idx]) return;
     this.inflight[idx] = true;
     var s = document.createElement("script");
-    s.src = "assets/data/replay_" + this.slug + "_c" + pad(idx) + ".js?v=97";
+    s.src = "assets/data/replay_" + this.slug + "_c" + pad(idx) + ".js?v=102";
     s.async = true;
     s.onload = function () {
       self.inflight[idx] = false;

@@ -182,7 +182,17 @@ window.M3 = window.M3 || {};
       var rect = canvas.getBoundingClientRect();
       var x = (e.clientX - rect.left) * (canvas.clientWidth / (rect.width || 1));
       var y = (e.clientY - rect.top) * (canvas.clientHeight / (rect.height || 1));
-      if (ret) { ret.style.left = x + "px"; ret.style.top = y + "px"; ret.classList.add("on"); }
+      /* the reticle is a child of the pane, not of the canvas, and the pane
+         carries the head above the canvas plus a 1px border - measuring from
+         the pane instead of the canvas is what centres the ring on the
+         pointer */
+      if (ret) {
+        var host = ret.offsetParent || canvas.parentNode || canvas;
+        var pr = host.getBoundingClientRect();
+        ret.style.left = (e.clientX - pr.left - host.clientLeft) + "px";
+        ret.style.top = (e.clientY - pr.top - host.clientTop) + "px";
+        ret.classList.add("on");
+      }
       var h = self.renderers[arm] && self.renderers[arm].hit(x, y);
       if (!h) { tip.classList.remove("on"); return; }
       var kmh = Math.round(h.sp * 3.6);
