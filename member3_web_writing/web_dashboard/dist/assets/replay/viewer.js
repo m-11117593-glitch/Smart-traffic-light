@@ -11,13 +11,33 @@ window.M3 = window.M3 || {};
     for (var i = 0; i < arms.length; i++) if (arms[i].id === id) return arms[i].label;
     return id;
   }
-  var TINT = { A0_fixed: "var(--bar-a0)", A1_actuated: "var(--bar-a1)", A2_maxpressure: "var(--bar-a2)", A3_ppo_only: "var(--bar-a3)", A4_fixed_evp: "var(--bar-a4)", A5_maxpressure_evp: "var(--bar-a5)", A6_ppo_evp: "var(--bar-a6)" };
+  var TINT = {
+    A0_fixed: "var(--bar-a0)", A1_actuated: "var(--bar-a1)", A2_maxpressure: "var(--bar-a2)",
+    A3_ppo: "var(--bar-a3)", A4_fixed_evp: "var(--bar-a4)", A5_maxpressure_evp: "var(--bar-a5)",
+    A6_ppo_evp: "var(--bar-a6)", GreenWave_v1_1: "var(--bar-gw1)", "GreenWave_v1.1": "var(--bar-gw1)",
+    GreenWave_v2: "var(--bar-gw2)"
+  };
   var TYPE = { 0: "Car", 1: "Bus", 2: "Ambulance" };
+
+  /* which seeds actually shipped frames, so an empty pane says where to look */
+  function seedsWithReplays() {
+    var arms = (M.REPLAY_FILES && M.REPLAY_FILES.arms) || {};
+    var seen = {}, list = [];
+    for (var k in arms) {
+      if (!Object.prototype.hasOwnProperty.call(arms, k)) continue;
+      var s = arms[k].scenario;
+      if (s && !seen[s]) { seen[s] = 1; list.push(s); }
+    }
+    if (!list.length) return "";
+    list.sort();
+    return " (seeds " + list.map(function (x) { return x.replace(/^s/, ""); }).join(", ") + ")";
+  }
 
   function SplitReplay(host, opts) {
     this.host = host;
     this.opts = opts || {};
-    this.arms = this.opts.arms || ["A0_fixed", "A6_ppo_evp"];
+    this.arms = this.opts.arms || ["A1_actuated", "GreenWave_v2"];
+    this.scen = this.opts.scenario || (M.F && M.F.state ? M.F.state.scenario : null);
     this.loaders = {};
     this.renderers = {};
     this.t = 0;
@@ -39,6 +59,7 @@ window.M3 = window.M3 || {};
         "<div class=\"pane-head\">" +
           "<div class=\"pane-name\"><i class=\"dot\" style=\"background:" + tint + "\"></i>" +
             arm + " <span class=\"lbl\">" + armLabel(arm) + "</span></div>" +
+          "<span class=\"pane-live\" data-role=\"live\"></span>" +
           "<span class=\"pane-tag\" data-role=\"meta\"></span>" +
         "</div>" +
         "<canvas></canvas>" +
@@ -56,6 +77,7 @@ window.M3 = window.M3 || {};
           "<button data-speed=\"1\" class=\"on\">1x</button>" +
           "<button data-speed=\"2\">2x</button>" +
           "<button data-speed=\"5\">5x</button>" +
+          "<button data-speed=\"20\">20x</button>" +
         "</div>" +
       "</div>" +
       "<div class=\"buffer\" data-role=\"buffer\" hidden><span class=\"spin\"></span><span data-role=\"buffer-text\"></span></div>" +
@@ -75,12 +97,14 @@ window.M3 = window.M3 || {};
 
     this.live = [];
     this.arms.forEach(function (arm, i) {
-      var loader = new M.Replay.Loader(arm);
+      var loader = new M.Replay.Loader(arm, self.scen);
       self.loaders[arm] = loader;
       var meta = loader.meta;
       if (meta) {
         self.live.push(arm);
-        self.renderers[arm] = new M.Renderer(canvases[i], {});
+        /* the spillback ring is off in the map: it drew a dashed circle on
+           top of the queued cars, and the KPI card already reports safety */
+        self.renderers[arm] = new M.Renderer(canvases[i], { spillback: false });
         self.renderers[arm].armId = arm;
         self.bindTip(arm, canvases[i]);
         metas[i].textContent = "seed " + meta.seed + " | " + meta.frames + " s";
@@ -95,7 +119,7 @@ window.M3 = window.M3 || {};
           paneEl.classList.add("pane-missing");
           var note = document.createElement("div");
           note.className = "pane-empty";
-          note.innerHTML = "<b>No replay frames for " + arm + "</b><span>This arm has no exported run yet. It starts playing as soon as the chunk files land.</span>";
+          note.innerHTML = "<b>No replay for " + arm + " in this seed</b><span>Only some arm and seed pairs were exported" + seedsWithReplays() + ". The other side still plays when it has a replay; pick a different seed or arm to compare two.</span>";
           paneEl.appendChild(note);
         }
       }
@@ -288,6 +312,14 @@ window.M3 = window.M3 || {};
       /* Sub-second interpolation: the replay is recorded at 1 Hz but the
          canvas runs at 60 fps, so tween each car along its recorded path.
          Standing cars are never tweened (see Renderer.vehicles). */
+      if (fr && fr.kpi) {
+        var box = self.host.querySelector(".pane[data-arm='" + a + "'] [data-role=live]");
+        if (box) {
+          var w = fr.kpi.avg_wait_s;
+          box.textContent = (w === null || w === undefined ? "" : "wait " + w.toFixed(1) + " s · ") +
+            ((fr.veh && fr.veh.length) || 0) + " on grid";
+        }
+      }
       R.draw(fr, {
         tag: "SIMULATION",
         alpha: alpha,

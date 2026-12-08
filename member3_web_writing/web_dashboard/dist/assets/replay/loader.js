@@ -18,10 +18,15 @@ window.M3 = window.M3 || {};
 
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
 
-  function Loader(arm) {
+  /* One replay file per (scenario, arm): the key is "scenario|arm" and the
+     chunk script is named after meta.slug. */
+  function Loader(arm, scen) {
     this.arm = arm;
-    var meta = (M.REPLAY_FILES && M.REPLAY_FILES.arms) ? M.REPLAY_FILES.arms[arm] : null;
+    this.scen = scen || null;
+    this.key = scen ? scen + "|" + arm : arm;
+    var meta = (M.REPLAY_FILES && M.REPLAY_FILES.arms) ? M.REPLAY_FILES.arms[this.key] : null;
     this.meta = meta || null;
+    this.slug = (meta && meta.slug) || arm;
     this.chunkFrames = meta ? meta.chunk_frames : 300;
     this.frames = meta ? meta.frames : 0;
     this.nchunks = meta ? meta.chunks : 0;
@@ -36,7 +41,7 @@ window.M3 = window.M3 || {};
   };
   Loader.prototype.available = function () { return !!this.meta; };
   Loader.prototype.has = function (idx) {
-    var c = M.ReplayChunks[this.arm];
+    var c = M.ReplayChunks[this.key];
     return !!(c && c[idx]);
   };
   Loader.prototype.chunkOf = function (t) {
@@ -52,17 +57,17 @@ window.M3 = window.M3 || {};
     var self = this;
     if (!this.meta || idx < 0 || idx >= this.nchunks) { if (cb) cb(false); return; }
     if (this.has(idx)) { if (cb) cb(true); return; }
-    var key = this.arm + ":" + idx;
+    var key = this.key + ":" + idx;
     if (cb) { (waiters[key] = waiters[key] || []).push(function () { cb(true); }); }
     if (this.inflight[idx]) return;
     this.inflight[idx] = true;
     var s = document.createElement("script");
-    s.src = "assets/data/replay_" + this.arm + "_c" + pad(idx) + ".js?v=54";
+    s.src = "assets/data/replay_" + this.slug + "_c" + pad(idx) + ".js?v=97";
     s.async = true;
     s.onload = function () {
       self.inflight[idx] = false;
       self.emit("chunk", idx);
-      M.chunkReady(self.arm, idx);
+      M.chunkReady(self.key, idx);
     };
     s.onerror = function () {
       self.inflight[idx] = false;
@@ -73,7 +78,7 @@ window.M3 = window.M3 || {};
 
   /* Returns the frame at integer second t, or null when its chunk is not loaded. */
   Loader.prototype.frameAt = function (t) {
-    var c = M.ReplayChunks[this.arm];
+    var c = M.ReplayChunks[this.key];
     if (!c) return null;
     var idx = this.chunkOf(t);
     var arr = c[idx];

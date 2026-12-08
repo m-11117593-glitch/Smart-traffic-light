@@ -73,13 +73,24 @@ window.M3 = window.M3 || {};
     mount: function (root) {
       if (this._stop) { this._stop(); this._stop = null; }
       var scen = M.F.scenarioLabel(M.F.state.scenario);
-      var dWait = M.F.delta("A6_ppo_evp", "avg_wait_s");
-      var dAmb = M.F.delta("A6_ppo_evp", "amb_timeloss_mean_s");
-      var dP95 = M.F.delta("A6_ppo_evp", "p95_wait_s");
-      var waitRec = M.F.record("A6_ppo_evp", "avg_wait_s");
-      var baseRec = M.F.record("A0_fixed", "avg_wait_s");
-      var ambA6 = M.F.record("A6_ppo_evp", "amb_timeloss_mean_s");
-      var ambA0 = M.F.record("A0_fixed", "amb_timeloss_mean_s");
+      /* headline = GreenWave v2, every percentage is against A0 fixed-time */
+      var COMPARE = "GreenWave_v2";
+      var BASE = "A0_fixed";
+      var dWait = M.F.delta(COMPARE, "avg_wait_s");
+      var dAmb = M.F.delta(COMPARE, "amb_timeloss_mean_s");
+      var dP95 = M.F.delta(COMPARE, "p95_wait_s");
+      var waitRec = M.F.record(COMPARE, "avg_wait_s");
+      var baseRec = M.F.record(BASE, "avg_wait_s");
+      var p95Rec = M.F.record(COMPARE, "p95_wait_s");
+      var p95Base = M.F.record(BASE, "p95_wait_s");
+      var ambGW = M.F.record(COMPARE, "amb_timeloss_mean_s");
+      var ambA0 = M.F.record(BASE, "amb_timeloss_mean_s");
+      var evOK = ambGW && ambA0 && ambGW.value !== null && ambA0.value !== null;
+      function vs(a, b, u) {
+        return a && b && a.value !== null && b.value !== null
+          ? "GreenWave v2 " + M.F.num(a.value, 1) + " " + u + " vs A0 fixed-time " + M.F.num(b.value, 1) + " " + u
+          : "no data for this seed";
+      }
 
       root.innerHTML =
         "<section class=\"hero\">" +
@@ -96,14 +107,14 @@ window.M3 = window.M3 || {};
         "</section>" +
 
         "<section class=\"section\">" +
-          "<div class=\"section-head\"><h2>Headline result</h2><span class=\"hint\">" + scen + " - PPO + EVP vs fixed-time, paired seeds</span></div>" +
+          "<div class=\"section-head\"><h2>Headline result</h2><span class=\"hint\">" + scen + " - GreenWave v2 vs A0 fixed-time, same route and seed</span></div>" +
           "<div class=\"stats\">" +
             statCard({ id: "s1", label: "Avg wait change", unit: "%",
-              foot: (waitRec ? "A6 now " + M.F.num(waitRec.value, 1) + " s vs A0 " + M.F.num(baseRec ? baseRec.value : null, 1) + " s" : "awaiting M1") }) +
+              foot: vs(waitRec, baseRec, "s") }) +
             statCard({ id: "s2", label: "Ambulance time saved", unit: "%",
-              foot: (ambA6 && ambA0 ? "A6 " + M.F.num(ambA6.value, 1) + " s vs A0 " + M.F.num(ambA0.value, 1) + " s" : "awaiting M1") }) +
+              foot: evOK ? vs(ambGW, ambA0, "s") : "no emergency vehicle in this seed" }) +
             statCard({ id: "s3", label: "p95 wait change", unit: "%",
-              foot: "tail latency, not just the mean" }) +
+              foot: vs(p95Rec, p95Base, "s") }) +
           "</div>" +
         "</section>" +
 

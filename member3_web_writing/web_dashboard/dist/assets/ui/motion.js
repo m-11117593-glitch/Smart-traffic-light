@@ -1,8 +1,10 @@
 window.M3 = window.M3 || {};
 (function (M) {
   "use strict";
-  var TILT_MAX = 3.5;
-  var MAG_MAX = 3;
+  /* a tilt you notice only at the edge of your eye: 1.6deg at most */
+  var TILT_MAX = 1.6;
+  var MAG_MAX = 2;
+  var POP = 1.004;
   var EASE = 0.17;
   var coarse = !!(window.matchMedia && window.matchMedia("(hover: none)").matches);
   var items = [];
@@ -17,14 +19,17 @@ window.M3 = window.M3 || {};
       if (!it.el.isConnected) { items.splice(i--, 1); continue; }
       var dx = it.trx - it.rx, dy = it.try_ - it.ry;
       var mx = it.ttx - it.tx, my = it.tty - it.ty;
-      if (Math.abs(dx) < 0.02 && Math.abs(dy) < 0.02 && Math.abs(mx) < 0.02 && Math.abs(my) < 0.02) {
+      var dp = it.tpop - it.pop;
+      if (Math.abs(dx) < 0.02 && Math.abs(dy) < 0.02 && Math.abs(mx) < 0.02 &&
+          Math.abs(my) < 0.02 && Math.abs(dp) < 0.0002) {
         continue;
       }
       it.rx += dx * EASE; it.ry += dy * EASE;
-      it.tx += mx * EASE; it.ty += my * EASE;
+      it.tx += mx * EASE; it.ty += my * EASE; it.pop += dp * EASE;
       if (it.tilt) {
         it.el.style.setProperty("--rx", it.rx.toFixed(2) + "deg");
         it.el.style.setProperty("--ry", it.ry.toFixed(2) + "deg");
+        it.el.style.setProperty("--pop", it.pop.toFixed(4));
       }
       if (it.magnet) {
         it.el.style.setProperty("--tx", it.tx.toFixed(2) + "px");
@@ -40,7 +45,7 @@ window.M3 = window.M3 || {};
   function bind(el, opts) {
     if (el.__motion) return;
     var it = { el: el, tilt: !!opts.tilt, magnet: !!opts.magnet,
-      rx: 0, ry: 0, trx: 0, try_: 0, tx: 0, ty: 0, ttx: 0, tty: 0 };
+      rx: 0, ry: 0, trx: 0, try_: 0, tx: 0, ty: 0, ttx: 0, tty: 0, pop: 1, tpop: 1 };
     el.__motion = it;
     items.push(it);
 
@@ -51,24 +56,25 @@ window.M3 = window.M3 || {};
       var py = clamp((e.clientY - r.top) / r.height, 0, 1);
       el.style.setProperty("--mx", (px * 100).toFixed(1) + "%");
       el.style.setProperty("--my", (py * 100).toFixed(1) + "%");
-      if (it.tilt) { it.trx = (0.5 - py) * 2 * TILT_MAX; it.try_ = (px - 0.5) * 2 * TILT_MAX; }
+      if (it.tilt) { it.trx = (0.5 - py) * 2 * TILT_MAX; it.try_ = (px - 0.5) * 2 * TILT_MAX; it.tpop = POP; }
       if (it.magnet) { it.ttx = (px - 0.5) * 2 * MAG_MAX; it.tty = (py - 0.5) * 2 * MAG_MAX; }
       kick();
     });
 
     el.addEventListener("pointerleave", function () {
-      it.trx = 0; it.try_ = 0; it.ttx = 0; it.tty = 0;
+      it.trx = 0; it.try_ = 0; it.ttx = 0; it.tty = 0; it.tpop = 1;
       el.style.removeProperty("--mx"); el.style.removeProperty("--my");
       kick();
     });
   }
 
-  /* Cards that also tilt: text stays sharp because the angle is tiny. */
-  var TILT_SEL = ".stat, .kpi, .panel, .pipeline-step, .product-card, .spec-card, .thumb";
+  /* Only small, self-contained tiles tilt. Wide strips, panels and anything
+     text-heavy stay perfectly flat so nothing shifts between lines. */
+  var TILT_SEL = ".stat, .kpi, .thumb";
   /* Cards that only get the sheen and the border: canvases and charts keep
      a flat surface so hover coordinates stay exact. */
   /* the camera stage is flat on purpose: bounding boxes are hover targets */
-  var SHEEN_SEL = ".chart, .pane, .hero, .replay, .sensor-stage";
+  var SHEEN_SEL = ".chart, .pane, .sensor-stage";
 
   function upgrade(root) {
     var scope = root && root.querySelectorAll ? root : document;

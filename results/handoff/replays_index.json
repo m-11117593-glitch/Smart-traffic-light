@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "scenario": "grid2x2",
+      "arm": "A0_fixed",
+      "seed": 9000,
+      "variant": "base",
+      "path": "replays/grid2x2/9000/A0_fixed/replay.json.gz",
+      "median_seed_of": [
+        9000
+      ],
+      "metrics": {
+        "suite": "val",
+        "scenario": "val",
+        "avg_wait_s": "29.656886715566422",
+        "p95_wait_s": "82.0",
+        "throughput_veh_h": "1473.6",
+        "n_unfinished": "0",
+        "ev_delay_s": "113.68",
+        "collisions_total": "0",
+        "collisions_avoidable": "0",
+        "collisions_physics": "0",
+        "collisions_touch": "0",
+        "I2_viol": "0",
+        "I4_viol": "0",
+        "I6_viol": "0",
+        "I8_viol": "0",
+        "safety_violations_total": "0",
+        "runtime_s": "23.653897047042847"
+      }
+    },
+    {
+      "scenario": "grid2x2",
+      "arm": "GreenWave_v2",
+      "seed": 9000,
+      "variant": "base",
+      "path": "replays/grid2x2/9000/GreenWave_v2/replay.json.gz",
+      "median_seed_of": [
+        9000
+      ],
+      "metrics": {
+        "suite": "val",
+        "scenario": "val",
+        "avg_wait_s": "9.154849225753871",
+        "p95_wait_s": "25.0",
+        "throughput_veh_h": "1477.2",
+        "n_unfinished": "0",
+        "ev_delay_s": "11.76",
+        "collisions_total": "0",
+        "collisions_avoidable": "0",
+        "collisions_physics": "0",
+        "collisions_touch": "0",
+        "I2_viol": "0",
+        "I4_viol": "0",
+        "I6_viol": "0",
+        "I8_viol": "0",
+        "safety_violations_total": "0",
+        "runtime_s": "26.9732882976532"
+      }
+    },
+    {
+      "scenario": "grid2x2",
+      "arm": "A1_actuated",
+      "seed": 9003,
+      "variant": "base",
+      "path": "replays/grid2x2/9003/A1_actuated/replay.json.gz",
+      "median_seed_of": [
+        9003
+      ],
+      "metrics": {
+        "suite": "val",
+        "scenario": "val",
+        "avg_wait_s": "69.41543700340522",
+        "p95_wait_s": "261.0",
+        "throughput_veh_h": "2020.8",
+        "n_unfinished": "45",
+        "ev_delay_s": "320.99",
+        "collisions_total": "6",
+        "collisions_avoidable": "6",
+        "collisions_physics": "0",
+        "collisions_touch": "0",
+        "I2_viol": "0",
+        "I4_viol": "0",
+        "I6_viol": "0",
+        "I8_viol": "6",
+        "safety_violations_total": "6",
+        "runtime_s": "24.46943163871765"
+      }
+    },
+    {
+      "scenario": "grid2x2",
+      "arm": "GreenWave_v1.1",
+      "seed": 9003,
+      "variant": "base",
+      "path": "replays/grid2x2/9003/GreenWave_v1.1/replay.json.gz",
+      "median_seed_of": [
+        9003
+      ],
+      "metrics": {
+        "suite": "val",
+        "scenario": "val",
+        "avg_wait_s": "19.139943342776203",
+        "p95_wait_s": "53.0",
+        "throughput_veh_h": "2110.7999999999997",
+        "n_unfinished": "0",
+        "ev_delay_s": "10.4",
+        "collisions_total": "0",
+        "collisions_avoidable": "0",
+        "collisions_physics": "0",
+        "collisions_touch": "0",
+        "I2_viol": "0",
+        "I4_viol": "0",
+        "I6_viol": "0",
+        "I8_viol": "0",
+        "safety_violations_total": "0",
+        "runtime_s": "30.79442262649536"
+      }
+    },
+    {
+      "scenario": "grid2x2",
+      "arm": "GreenWave_v2",
+      "seed": 9003,
+      "variant": "base",
+      "path": "replays/grid2x2/9003/GreenWave_v2/replay.json.gz",
+      "median_seed_of": [
+        9003
+      ],
+      "metrics": {
+        "suite": "val",
+        "scenario": "val",
+        "avg_wait_s": "11.194900849858357",
+        "p95_wait_s": "32.0",
+        "throughput_veh_h": "2108.4",
+        "n_unfinished": "0",
+        "ev_delay_s": "7.58",
+        "collisions_total": "0",
+        "collisions_avoidable": "0",
+        "collisions_physics": "0",
+        "collisions_touch": "0",
+        "I2_viol": "0",
+        "I4_viol": "0",
+        "I6_viol": "0",
+        "I8_viol": "0",
+        "safety_violations_total": "0",
+        "runtime_s": "27.425217390060425"
+      }
+    },
+    {
+      "scenario": "grid2x2",
+      "arm": "A1_actuated",
+      "seed": 9004,
+      "variant": "base",
+      "path": "replays/grid2x2/9004/A1_actuated/replay.json.gz",
+      "median_seed_of": [
+        9004
+      ],
+      "metrics": {
+        "suite": "val",
+        "scenario": "val",
+        "avg_wait_s": "337.0644257703081",
+        "p95_wait_s": "997.0",
+        "throughput_veh_h": "2557.2",
+        "n_unfinished": "314",
+        "ev_delay_s": "0.0",
+        "collisions_total": "6",
+        "collisions_avoidable": "6",
+        "collisions_physics": "0",
+        "collisions_touch": "0",
+        "I2_viol": "0",
+        "I4_viol": "0",
+        "I6_viol": "0",
+        "I8_viol": "6",
+        "safety_violations_total": "6",
+        "runtime_s": "38.67415475845337"
+      }
+    },
+    {
+      "scenario": "grid2x2",
+      "arm": "A3_ppo",
+      "seed": 9004,
+      "variant": "base",
+      "path": "replays/grid2x2/9004/A3_ppo/replay.json.gz",
+      "median_seed_of": [
+        9004
+      ],
+      "metrics": {
+        "suite": "val",
+        "scenario": "val",
+        "avg_wait_s": "19.718405126379494",
+        "p95_wait_s": "58.0",
+        "throughput_veh_h": "3387.6",
+        "n_unfinished": "0",
+        "ev_delay_s": "0.0",
+        "collisions_total": "25",
+        "collisions_avoidable": "25",
+        "collisions_physics": "0",
+        "collisions_touch": "0",
+        "I2_viol": "0",
+        "I4_viol": "0",
+        "I6_viol": "0",
+        "I8_viol": "25",
+        "safety_violations_total": "25",
+        "runtime_s": "12.556708574295044"
+      }
+    },
+    {
+      "scenario": "grid2x2",
+      "arm": "GreenWave_v2",
+      "seed": 9004,
+      "variant": "base",
+      "path": "replays/grid2x2/9004/GreenWave_v2/replay.json.gz",
+      "median_seed_of": [
+        9004
+      ],
+      "metrics": {
+        "suite": "val",
+        "scenario": "val",
+        "avg_wait_s": "18.23887504449982",
+        "p95_wait_s": "54.0",
+        "throughput_veh_h": "3399.6",
+        "n_unfinished": "0",
+        "ev_delay_s": "0.0",
+        "collisions_total": "0",
+        "collisions_avoidable": "0",
+        "collisions_physics": "0",
+        "collisions_touch": "0",
+        "I2_viol": "0",
+        "I4_viol": "0",
+        "I6_viol": "0",
+        "I8_viol": "0",
+        "safety_violations_total": "0",
+        "runtime_s": "30.586203813552856"
+      }
+    }
+  ]
+}

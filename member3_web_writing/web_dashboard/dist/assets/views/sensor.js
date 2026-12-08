@@ -36,7 +36,7 @@ window.M3 = window.M3 || {};
     var m = S.model || {};
     var has = !!m.arch;
     function card(label, value, unit, foot) {
-      return "<article class=\"stat spec-card\">" +
+      return "<article class=\"spec-card\">" +
         "<div class=\"stat-label\">" + label + "</div>" +
         "<div class=\"stat-value\">" + value + (unit ? "<span class=\"unit\">" + unit + "</span>" : "") + "</div>" +
         "<div class=\"stat-foot\">" + (foot || "") + "</div>" +
@@ -89,7 +89,7 @@ window.M3 = window.M3 || {};
           "<h2>Camera perception</h2>" +
           "<span class=\"hint\">edge detector on the mast - " + S.samples.length + " frame" + (S.samples.length === 1 ? "" : "s") + "</span>" +
         "</div>" +
-        "<div class=\"stats spec-grid\">" + specCards(S) + "</div>" +
+        "<div class=\"spec-strip\">" + specCards(S) + "</div>" +
         modelNote(S) +
 
         "<div class=\"sensor\" data-role=\"sensor\">" +

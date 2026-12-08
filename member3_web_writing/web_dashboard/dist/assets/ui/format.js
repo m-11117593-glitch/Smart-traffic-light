@@ -11,7 +11,13 @@ window.M3 = window.M3 || {};
   var F = {};
   F.data = D;
   F.kpiMeta = kmeta;
-  F.state = { scenario: (D.scenarios && D.scenarios[0] ? D.scenarios[0].id : "normal_peak") };
+  /* the 5-seed mean is the honest default; falls back to the first scenario */
+  function defaultScen() {
+    var ss = D.scenarios || [];
+    for (var i = 0; i < ss.length; i++) if (ss[i].id === "mean") return "mean";
+    return ss[0] ? ss[0].id : "mean";
+  }
+  F.state = { scenario: defaultScen() };
 
   F.record = function (arm, kpi, scen) {
     return idx[(scen || F.state.scenario) + "|" + arm + "|" + kpi] || null;
@@ -26,6 +32,15 @@ window.M3 = window.M3 || {};
   F.label = function (kpi) { return kmeta[kpi] ? kmeta[kpi].label : kpi; };
   F.unit = function (kpi) { return kmeta[kpi] ? kmeta[kpi].unit : ""; };
   F.arms = function () { return D.arms || []; };
+  /* collision counts per (scenario, arm); empty when nothing was recorded */
+  F.safety = function (scen) {
+    var s = D.safety || [];
+    var out = [];
+    for (var i = 0; i < s.length; i++) {
+      if (s[i].scenario === (scen || F.state.scenario)) out.push(s[i]);
+    }
+    return out;
+  };
   F.scenarios = function () { return D.scenarios || []; };
   F.hasDemo = function () {
     var ms = D.metrics || [];
@@ -48,7 +63,7 @@ window.M3 = window.M3 || {};
   };
 
   F.missingHTML = function () {
-    return "<span class=\"missing\">&#8212;</span> <span class=\"tag\">awaiting M1</span>";
+    return "<span class=\"missing\">&#8212;</span> <span class=\"tag\">no data</span>";
   };
 
   F.valueHTML = function (rec, dec) {
@@ -58,7 +73,7 @@ window.M3 = window.M3 || {};
 
   F.chip = function (rec) {
     if (!rec) return "";
-    if (rec.status === "live") return "<span class=\"tag tag-live\" title=\"from " + rec.source + "\">M1 data</span>";
+    if (rec.status === "live") return "<span class=\"tag tag-live\" title=\"from " + rec.source + "\">recorded run</span>";
     return "<span class=\"tag tag-demo\" title=\"demo value from " + rec.source + ", not a real result\">demo</span>";
   };
 

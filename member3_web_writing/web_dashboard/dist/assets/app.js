@@ -46,7 +46,7 @@ window.M3 = window.M3 || {};
     var sel = document.getElementById("scenario");
     var list = M.F.scenarios();
     if (!sel) return;
-    if (!list.length) { sel.innerHTML = "<option>normal_peak</option>"; return; }
+    if (!list.length) { sel.innerHTML = "<option>mean</option>"; return; }
     sel.innerHTML = list.map(function (s) {
       return "<option value=\"" + s.id + "\">" + s.label + "</option>";
     }).join("");
@@ -91,7 +91,7 @@ window.M3 = window.M3 || {};
     var foot = document.getElementById("foot-src");
     if (foot) {
       var n = (d.metrics || []).length;
-      foot.textContent = n + " metrics - " + (M.F.hasLive() ? "M1 data present" : "all demo") + " - numbers.js";
+      foot.textContent = n + " metrics - " + (M.F.hasLive() ? "M2 SUMO runs, 5 seeds and mean" : "all demo") + " - numbers.js";
     }
     if (!location.hash) location.hash = "#landing";
     window.addEventListener("hashchange", function () { go(routeFromHash()); });

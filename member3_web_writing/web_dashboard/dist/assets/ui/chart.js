@@ -4,14 +4,19 @@ window.M3 = window.M3 || {};
   var W = 760, H = 306, PADL = 56, PADR = 16, PADT = 28, PADB = 46;
   /* Bars point at CSS variables so a theme switch needs no re-render. */
   var COLORS = {
-    A1_actuated: "var(--bar-a1)",
-    A3_ppo_only: "var(--bar-a3)",
     A0_fixed: "var(--bar-a0)",
+    A1_actuated: "var(--bar-a1)",
     A2_maxpressure: "var(--bar-a2)",
+    A3_ppo: "var(--bar-a3)",
     A4_fixed_evp: "var(--bar-a4)",
     A5_maxpressure_evp: "var(--bar-a5)",
-    A6_ppo_evp: "var(--bar-a6)"
+    A6_ppo_evp: "var(--bar-a6)",
+    "GreenWave_v1.1": "var(--bar-gw1)",
+    GreenWave_v1_1: "var(--bar-gw1)",
+    GreenWave_v2: "var(--bar-gw2)"
   };
+  /* the two GreenWave arms need a short tick label, A0-A6 already have one */
+  var SHORT = { "GreenWave_v1.1": "GW1", GreenWave_v1_1: "GW1", GreenWave_v2: "GW2" };
   var NEUTRAL = "var(--bar-n)";
 
   function esc(s) {
@@ -84,13 +89,13 @@ window.M3 = window.M3 || {};
         }
         svg.push("<rect class=\"bar\" x=\"" + (cx - bw / 2).toFixed(1) + "\" y=\"" + top.toFixed(1) +
           "\" width=\"" + bw.toFixed(1) + "\" height=\"" + Math.max(1, h).toFixed(1) + "\" rx=\"6\" fill=\"" + color +
-          "\" fill-opacity=\"" + (s.id === "A6_ppo_evp" ? "0.95" : "0.8") + "\" style=\"animation-delay:" + (i * 60) + "ms\"/>");
+          "\" fill-opacity=\"" + (s.id === "GreenWave_v2" ? "1" : "0.8") + "\" style=\"animation-delay:" + (i * 60) + "ms\"/>");
         var labelY = (ci ? y(ci[1]) : top) - 8;
         svg.push("<text class=\"axis\" x=\"" + cx + "\" y=\"" + labelY.toFixed(1) + "\" text-anchor=\"middle\" fill=\"" + color +
           "\" style=\"font-weight:600\">" + M.F.num(s.v, 1) + "</text>");
         svg.push("</g>");
       }
-      var short = s.id.replace("_", " ").slice(0, 2);
+      var short = SHORT[s.id] || s.id.replace("_", " ").slice(0, 2);
       svg.push("<text class=\"axis\" x=\"" + cx + "\" y=\"" + (H - PADB + 20) + "\" text-anchor=\"middle\">" + esc(short) + "</text>");
     });
 
