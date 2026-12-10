@@ -36,7 +36,7 @@ window.M3 = window.M3 || {};
   function SplitReplay(host, opts) {
     this.host = host;
     this.opts = opts || {};
-    this.arms = this.opts.arms || ["A1_actuated", "GreenWave_v2"];
+    this.arms = this.opts.arms || ["A0_fixed", "GreenWave_v2"];
     this.scen = this.opts.scenario || (M.F && M.F.state ? M.F.state.scenario : null);
     this.loaders = {};
     this.renderers = {};

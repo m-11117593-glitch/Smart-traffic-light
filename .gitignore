@@ -5,3 +5,4 @@ results/routes/
 results/jobs.txt
 results/runs/**/tripinfo.xml
 .pytest_cache/
+handoff_grid2x2_replaysNEWWW/

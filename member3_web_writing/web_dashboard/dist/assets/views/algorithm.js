@@ -23,7 +23,8 @@ window.M3 = window.M3 || {};
     { id: "p95_wait_s", dec: 1 },
     { id: "amb_timeloss_mean_s", dec: 1 },
     { id: "throughput_veh_h", dec: 0 },
-    { id: "n_unfinished", dec: 0 }
+    { id: "n_unfinished", dec: 0 },
+    { id: "co2_g_per_veh_km", dec: 1 }
   ];
 
   /* decorative, aria-hidden wave: texture, not a data series */
@@ -60,7 +61,8 @@ window.M3 = window.M3 || {};
     var valHTML = has
       ? "<span class=\"kpi-val\">" + M.F.num(rec.value, k.dec) + "</span><span class=\"kpi-unit\">" + unit + "</span>"
       : "<span class=\"kpi-val missing\">&#8212;</span><span class=\"tag\">" +
-        (k.id === "amb_timeloss_mean_s" ? "no EV in this seed" : "no data") + "</span>";
+        (k.id === "amb_timeloss_mean_s" ? "no EV in this seed"
+          : k.id === "co2_g_per_veh_km" ? "5-seed mean only" : "no data") + "</span>";
     var baseTxt = base && base.value !== null && base.value !== undefined
       ? M.F.num(base.value, k.dec) + " " + unit : "\u2014";
     return "<article class=\"kpi\">" +
@@ -147,7 +149,7 @@ window.M3 = window.M3 || {};
 
 
     /* the two compared arms; only recorded runs are ever offered */
-    pick: { a: "A1_actuated", b: "GreenWave_v2" },
+    pick: { a: "A0_fixed", b: "GreenWave_v2" },
 
     /* arms that actually have frames for this scenario, in display order */
     recordedArms: function (scen) {
@@ -175,7 +177,8 @@ window.M3 = window.M3 || {};
 
     /* left side = the baseline we compare against, right = GreenWave v2 */
     defaultA: function (arms, avoid) {
-      var order = ["A1_actuated", "A0_fixed", "A3_ppo", "A2_maxpressure", "GreenWave_v1.1"];
+      var order = ["A0_fixed", "A1_actuated", "A3_ppo", "A2_maxpressure",
+                   "A4_fixed_evp", "A5_maxpressure_evp", "GreenWave_v1.1"];
       for (var i = 0; i < order.length; i++) {
         if (order[i] !== avoid && this.inList(arms, order[i])) return order[i];
       }
@@ -183,7 +186,7 @@ window.M3 = window.M3 || {};
     },
 
     defaultB: function (arms, avoid) {
-      var order = ["GreenWave_v2", "GreenWave_v1.1", "A1_actuated"];
+      var order = ["GreenWave_v2", "GreenWave_v1.1", "A4_fixed_evp", "A5_maxpressure_evp", "A1_actuated"];
       for (var i = 0; i < order.length; i++) {
         if (order[i] !== avoid && this.inList(arms, order[i])) return order[i];
       }
@@ -266,8 +269,8 @@ window.M3 = window.M3 || {};
       this.mountPlayer();
     },
 
-    /* Name both sides in full: the split is A1 vs GreenWave v2, not the
-       A0 comparison the cards above use. */
+    /* Name both sides in full: the split defaults to A0 fixed-time vs GreenWave
+       v2, the same pair the cards above compare. */
     baseline: function (root) {
       var el = root.querySelector("[data-role=baseline]");
       if (!el) return;
@@ -277,7 +280,8 @@ window.M3 = window.M3 || {};
         (M.F.state.scenario === "mean"
           ? "the 5-seed mean has no replay of its own - playing seed 9004 (rush hour)"
           : M.F.scenarioLabel(M.F.state.scenario)) +
-        " · the cards above compare GreenWave v2 with A0 fixed-time instead";
+        (this.pick.a === BASE && this.pick.b === COMPARE ? ""
+          : " · the cards above compare GreenWave v2 with A0 fixed-time instead");
     },
 
     mountPlayer: function () {

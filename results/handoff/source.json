@@ -1,5 +1,5 @@
 {
-  "artifact": "M2 handoff: grid2x2 benchmark v2 + recorded replays",
+  "artifact": "M2 handoffs: grid2x2 benchmark v2 + recorded replays (zip 1 + zip 2 NEWWWW)",
   "received_utc": "2026-12-07T00:00:00Z",
   "received_note": "handoff zip handed over by M2; kept outside the repository",
   "zip": {
@@ -33,8 +33,8 @@
     "GreenWave_v2"
   ],
   "replays": {
-    "index": "results/handoff/replays_index.json",
-    "entries": 8,
+    "index": "results/handoff/replays_index.json (merged zip 1 + zip 2, 36 entries, sha256 169554a117ea8bc7...)",
+    "entries": 36,
     "frames_per_replay": 3601,
     "dt_s": 1,
     "recorded_hours": 1,
@@ -44,12 +44,39 @@
     ],
     "present": [
       "9000/A0_fixed",
+      "9000/A1_actuated",
+      "9000/A2_maxpressure",
+      "9000/A3_ppo",
+      "9000/A4_fixed_evp",
+      "9000/A5_maxpressure_evp",
       "9000/GreenWave_v2",
+      "9001/A0_fixed",
+      "9001/A1_actuated",
+      "9001/A2_maxpressure",
+      "9001/A3_ppo",
+      "9001/A4_fixed_evp",
+      "9001/A5_maxpressure_evp",
+      "9001/GreenWave_v2",
+      "9002/A0_fixed",
+      "9002/A1_actuated",
+      "9002/A2_maxpressure",
+      "9002/A3_ppo",
+      "9002/A4_fixed_evp",
+      "9002/A5_maxpressure_evp",
+      "9002/GreenWave_v2",
       "9003/A1_actuated",
+      "9003/A2_maxpressure",
+      "9003/A3_ppo",
+      "9003/A4_fixed_evp",
+      "9003/A5_maxpressure_evp",
       "9003/GreenWave_v1.1",
       "9003/GreenWave_v2",
+      "9004/A0_fixed",
       "9004/A1_actuated",
+      "9004/A2_maxpressure",
       "9004/A3_ppo",
+      "9004/A4_fixed_evp",
+      "9004/A5_maxpressure_evp",
       "9004/GreenWave_v2"
     ]
   },
@@ -81,5 +108,38 @@
     "The three KPIs above are not in the handoff, so the site does not show them.",
     "ev_delay_s is 0.0 on seeds 9001/9002/9004 because the ambulance was not delayed there; it is a real zero, not a gap.",
     "Replays were recorded at 1 Hz for a full hour; the site publishes the first 1800 s to keep dist under its size cap."
-  ]
+  ],
+  "updated_utc": "2026-12-10T00:00:00Z",
+  "handoff_2": {
+    "artifact": "M2 handoff 2: the missing grid2x2 replays (7 arms x 5 seeds) + unified benchmark",
+    "received_utc": "2026-12-10T00:00:00Z",
+    "received_note": "folder handoff_grid2x2_replaysNEWWW/ handed over by M2; kept outside results/, only the index and the unified tables are pinned here",
+    "location": "repo-root/handoff_grid2x2_replaysNEWWW (untracked, not part of the deliverable)",
+    "replays": {
+      "index_raw": "handoff_grid2x2_replaysNEWWW/index.json (35 entries, sha256 5c70ea6c80bb6d00...)",
+      "rows": "7 arms x 5 seeds (9000-9004): A0_fixed, A1_actuated, A2_maxpressure, A3_ppo, A4_fixed_evp, A5_maxpressure_evp, GreenWave_v2",
+      "frames_per_replay": 3601,
+      "dt_s": 1,
+      "recorded_hours": 1,
+      "format": "v2: header + frames + vehicle_ids; frames carry kpi (person_wait_s, co2_g_per_veh_km, worst_approach_wait_s, amb_timeloss_s), tier, evp",
+      "validated_2026_12_10": "35/35 gzip intact, header seed/arm match, 3601 frames, per-seed metrics identical to benchmark_grid2x2_v2_per_seed.csv within 0.001",
+      "overlap_with_zip1": "7 cells re-sent byte-identical (9000/A0_fixed, 9000/GreenWave_v2, 9003/A1_actuated, 9003/GreenWave_v2, 9004/A1_actuated, 9004/A3_ppo, 9004/GreenWave_v2)"
+    },
+    "unified_benchmark": {
+      "report": "results/handoff/benchmark_grid2x2_unified_report.md",
+      "summary": "results/handoff/benchmark_grid2x2_unified_summary.csv",
+      "per_seed": "results/handoff/benchmark_grid2x2_unified_per_seed.csv",
+      "merges": "member1_val_rerun (VAL 9000-9004 control run, EVP ON/OFF pairs) + local_10arm_benchmark (results/handoff/benchmark_grid2x2_v2_*.csv)",
+      "parity": "GreenWave_v2 11.457312 vs 11.457 s and GreenWave_v1.1 19.087970 vs 19.088 s, both <= 0.001 s cross-harness",
+      "scope_note": "VAL 9000-9004 is the public dev / selection split, optimistic by construction; printed as a cross-harness consistency check, NOT as evidence of generalization. Carry this note with every number from these tables.",
+      "upstream_not_pinned": "member1_val_rerun source is C:/Users/REACTOR/Downloads/val_rerun_scoreboard.md - not on this machine; cite the unified CSV as [src:], ask M1/M2 to pin the scoreboard"
+    },
+    "still_missing": [
+      "A6_ppo_evp: zero replays in either handoff",
+      "GreenWave_v1.1: only seed 9003, only in zip 1 (Temp/m2_handoff/handoff_grid2x2_replays.zip)",
+      "pure_mp_2s / Fixed_42s: unified-table arms, no replays",
+      "all entries variant: base - no amb_entry_*/fault_*/override_hold_fixed recorded variants",
+      "person_wait_s / worst_approach_avg_wait_s / co2_g_per_veh_km still absent from the benchmark CSVs (frame kpi are running values, not metrics.py finals)"
+    ]
+  }
 }
