@@ -16,3 +16,11 @@ why: M2's replay handoffs name the trained-policy arms GreenWave_v1.1 / GreenWav
 change: widen the pattern to `^(A[0-7]_[a-z0-9_]+|GreenWave_v[0-9.]+)$`, or map the GreenWave arms onto contract arm names and keep the pattern
 rerun: none
 approved:
+
+## RFC-2 Judge-facing README rewrite
+status: proposed
+from: M3   affects: M1 M2 M3   touches: README.md
+why: the old README was a 35-line kit setup note; a judge needs the product story, the dashboard walkthrough, and the exact local run command in one place
+change: replace the root README with the project/problem/solution/architecture/setup/roadmap sections and a page-by-page website guide; no code or interface changes
+rerun: none
+approved:
